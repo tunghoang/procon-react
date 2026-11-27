@@ -37,6 +37,7 @@ import { withZeroSeconds } from "../utils/commons";
 import { validateInitShape } from "../components/procon26/board-generator";
 import HexBoard from "../components/procon26/hex-board";
 import { isSuperAdmin } from "../utils/roles";
+import { BankTab } from "./question-bank";
 
 const DIFFICULTIES = ["easy", "medium", "hard", "very_hard"];
 
@@ -218,57 +219,70 @@ const QuestionDialog = ({ open, instance, close, save, handleChange }) => {
 		handleChange({ raw_questions: { ...instance.raw_questions, [arrKey]: nextArr } });
 	};
 
-	const handleGenerateBoard = async () => {
+	/** Both tabs need a match with a roster before a board can be applied. */
+	const rosterReady = () => {
 		if (!instance?.match_id) {
 			showMessage(tr({ id: "questions.selectMatchFirst" }), "error", 4000);
-			return;
+			return false;
 		}
 		if (!matchTeams?.length) {
 			showMessage(tr({ id: "questions.matchHasNoTeams" }), "error", 4000);
-			return;
+			return false;
 		}
+		return true;
+	};
+
+	/**
+	 * A generated or bank board -> the question's /game/init body: the admin's
+	 * start time and agent-kind window, and every rostered team on the board's
+	 * shared start cluster (docs: identical starting layout for every team, so
+	 * remapping to the match's real teams just copies the first team's agents).
+	 */
+	const buildInit = (board, selectionSeconds) => {
+		if (!board?.teams?.[0]?.agents?.length) {
+			throw new Error("the board has no start layout (teams[0].agents)");
+		}
+		const sharedAgents = board.teams[0].agents;
+		// The single point where a start time reaches the engine: pin it to the
+		// whole minute the admin actually chose. The picker edits only hours and
+		// minutes but keeps whatever seconds its value had, and every deadline
+		// downstream (the agent-kind window, each day's response deadline) is
+		// anchored on this instant.
+		const startsAt = withZeroSeconds(genParams.starts_at);
+		const startsAtSec = startsAt ? Math.floor(startsAt.getTime() / 1000) : NaN;
+		if (!Number.isFinite(startsAtSec)) {
+			throw new Error("invalid start time");
+		}
+		const init = {
+			...board,
+			// Absolute match start chosen by the admin (defaults to the match's
+			// start_time) = Day 1's opening, per the official schema. Days run
+			// continuously from here.
+			startsAt: startsAtSec,
+			// Pre-match window, in seconds BEFORE startsAt: the engine publishes
+			// the board and opens agent-kind selection at startsAt - this, closes
+			// selection at startsAt, and opens Day 1 there. Nothing is readable or
+			// choosable earlier. 0 = no pre-match phase at all (the board appears
+			// with Day 1 and every team is defaulted to all-patrol).
+			agent_selection_time_limit: Math.max(0, Number(selectionSeconds) || 0),
+			players: matchTeams.length,
+			teams: matchTeams.map((t) => ({ team_id: String(t.id), agents: sharedAgents })),
+		};
+		delete init.game_id; // meaningless until the question is actually created
+		return init;
+	};
+
+	const handleGenerateBoard = async () => {
+		if (!rosterReady()) return;
 		setGenerating(true);
 		try {
 			// Server-side generation (map_gen.py): BFS-verified connectivity,
 			// Dijkstra-derived fuel/step bounds, difficulty-tuned randomization
-			// -- not duplicated in JS. Every team gets the same start cluster
-			// (docs: identical starting layout for every team), so remapping to
-			// the match's real teams just copies the first team's agents.
+			// -- not duplicated in JS.
 			const response = await generateMap(genParams.difficulty, matchTeams.length, genParams.seed);
-			if (!response?.teams?.[0]?.agents?.length) {
-				throw new Error("map generation returned no teams");
-			}
-			const sharedAgents = response.teams[0].agents;
-			// The single point where a start time reaches the engine: pin it to the
-			// whole minute the admin actually chose. The picker edits only hours and
-			// minutes but keeps whatever seconds its value had, and every deadline
-			// downstream (the agent-kind window, each day's response deadline) is
-			// anchored on this instant.
-			const startsAt = withZeroSeconds(genParams.starts_at);
-			const startsAtSec = startsAt ? Math.floor(startsAt.getTime() / 1000) : NaN;
-			if (!Number.isFinite(startsAtSec)) {
-				throw new Error("invalid start time");
-			}
-			const init = {
-				...response,
-				// Absolute match start chosen by the admin (defaults to the match's
-				// start_time) = Day 1's opening, per the official schema. Days run
-				// continuously from here.
-				startsAt: startsAtSec,
-				// Pre-match window, in seconds BEFORE startsAt: the engine publishes
-				// the board and opens agent-kind selection at startsAt - this, closes
-				// selection at startsAt, and opens Day 1 there. Nothing is readable or
-				// choosable earlier. 0 = no pre-match phase at all (the board appears
-				// with Day 1 and every team is defaulted to all-patrol).
-				agent_selection_time_limit: Math.max(
-					0,
-					Number(genParams.selection_seconds) || 0,
-				),
-				teams: matchTeams.map((t) => ({ team_id: String(t.id), agents: sharedAgents })),
-			};
-			delete init.game_id; // meaningless until the question is actually created
+			const init = buildInit(response, genParams.selection_seconds);
 			setGenParams((prev) => ({ ...prev, seed: response.seed }));
-			handleChange({ type: "hexudon", raw_questions: init });
+			handleChange({ type: "hexudon", raw_questions: init, bank_id: null });
 			showMessage(tr({ id: "questions.boardGenerated" }), "success");
 		} catch (e) {
 			showMessage(getGameError(e), "error", 6000);
@@ -276,6 +290,39 @@ const QuestionDialog = ({ open, instance, close, save, handleChange }) => {
 			setGenerating(false);
 		}
 	};
+
+	/**
+	 * "From bank" tab: a stored board (procon-team-manager question bank). The
+	 * bank id travels with the create so the board is recorded as used; the
+	 * window is the admin's override or the board's own.
+	 */
+	const handleBankBoard = async (item, selectionOverride) => {
+		if (!rosterReady()) return;
+		const selection =
+			selectionOverride ?? Number(item.board?.agent_selection_time_limit ?? 0);
+		const init = buildInit(item.board, selection);
+		handleChange({
+			type: "hexudon",
+			raw_questions: init,
+			bank_id: item.id,
+			difficulty: item.difficulty ?? null,
+		});
+		showMessage(tr({ id: "bank.boardApplied" }, { id: item.id }), "success");
+	};
+
+	const startPicker = (
+		<DateTimePicker
+			label={tr({ id: "questions.startTime" })}
+			value={genParams.starts_at}
+			onChange={(v) =>
+				setGenParams((prev) => ({
+					...prev,
+					starts_at: withZeroSeconds(v),
+				}))
+			}
+			slotProps={{ textField: { size: "small", fullWidth: true } }}
+		/>
+	);
 
 	/**
 	 * Accept a pasted /game/init body.
@@ -293,7 +340,7 @@ const QuestionDialog = ({ open, instance, close, save, handleChange }) => {
 			const problems = validateInitShape(parsed);
 			setManualErrors(problems);
 			if (problems.length) return;
-			handleChange({ type: "hexudon", raw_questions: parsed });
+			handleChange({ type: "hexudon", raw_questions: parsed, bank_id: null });
 			showMessage(tr({ id: "questions.manualApplied" }), "success");
 		} catch (e) {
 			setManualErrors([`JSON: ${e.message}`]);
@@ -400,6 +447,7 @@ const QuestionDialog = ({ open, instance, close, save, handleChange }) => {
 						<Box>
 							<Tabs value={tabValue} onChange={(evt, v) => setTabValue(v)}>
 								{canGenerate && <Tab value={0} label={tr({ id: "questions.tabGenerate" })} />}
+								{canGenerate && <Tab value={2} label={tr({ id: "bank.tab" })} />}
 								<Tab value={1} label={tr({ id: "questions.tabManual" })} />
 							</Tabs>
 							<Box sx={{ mt: 2 }}>
@@ -422,19 +470,7 @@ const QuestionDialog = ({ open, instance, close, save, handleChange }) => {
 													</Select>
 												</FormControl>
 											</Grid>
-											<Grid size={{ xs: 3 }}>
-												<DateTimePicker
-													label={tr({ id: "questions.startTime" })}
-													value={genParams.starts_at}
-													onChange={(v) =>
-														setGenParams((prev) => ({
-															...prev,
-															starts_at: withZeroSeconds(v),
-														}))
-													}
-													slotProps={{ textField: { size: "small", fullWidth: true } }}
-												/>
-											</Grid>
+											<Grid size={{ xs: 3 }}>{startPicker}</Grid>
 											<Grid size={{ xs: 2 }}>
 												<TextField
 													label={tr({ id: "questions.selectionSeconds" })}
@@ -575,6 +611,46 @@ const QuestionDialog = ({ open, instance, close, save, handleChange }) => {
 											</>
 										) : (
 											<Alert severity="info">{tr({ id: "questions.generateHint" })}</Alert>
+										)}
+									</Stack>
+								)}
+								{tabValue === 2 && (
+									<Stack spacing={2}>
+										<BankTab
+											open={open && tabValue === 2}
+											onApply={handleBankBoard}
+											startPicker={<Box sx={{ width: 260 }}>{startPicker}</Box>}
+											appliedId={instance?.bank_id}
+										/>
+										{instance?.match_id && matchTeams !== null && (
+											<Chip
+												size="small"
+												sx={{ alignSelf: "flex-start" }}
+												color={matchTeams.length ? "success" : "error"}
+												label={`${tr({ id: "questions.teamsInMatch" })}: ${matchTeams.length}`}
+											/>
+										)}
+										{hexudonPreview && instance?.bank_id ? (
+											<>
+												{startsAtLabel && (
+													<Alert severity="info">
+														{tr({ id: "questions.startsAtLabel" })}: {startsAtLabel}
+														{selectionOpensLabel && (
+															<>
+																{" — "}
+																{tr(
+																	{ id: "questions.selectionOpensAt" },
+																	{ seconds: Math.round(selectionWindowSeconds) },
+																)}
+																: {selectionOpensLabel}
+															</>
+														)}
+													</Alert>
+												)}
+												<HexBoard mapConfig={hexudonPreview} radius={9} />
+											</>
+										) : (
+											<Alert severity="info">{tr({ id: "bank.tabHint" })}</Alert>
 										)}
 									</Stack>
 								)}

@@ -6,11 +6,21 @@
  *   rank point   = scaleTop - position + 1   (1st takes scaleTop, then -1 per step)
  *   round total  = sum of match points, HIGHEST wins, standings split per group
  *
- * Groups and match numbers come from the QUESTION NAME, `<round>.<group>.<match>`
- * (`1.A.2` = round 1, group A, match 2). A question whose name does not follow
- * that shape falls back to its MATCH: the match name is the group and the
- * question's order within the match is the match number, so a group manager's
- * own questions still get a board without any naming discipline.
+ * Where a question's group comes from, first match wins:
+ *   1. its match was created for a DRAW POOL (`match_pool`, from
+ *      POST /round/:id/draw/matches) -> that pool;
+ *   2. the QUESTION NAME, `<round>.<group>.<match>` (`1.A.2` = round 1,
+ *      group A, match 2);
+ *   3. its MATCH: the match name is the group, so a group manager's own
+ *      questions still get a board without any naming discipline.
+ * The match number is the name's third part when it has one, otherwise the
+ * question's order within its match.
+ *
+ * When the round has a DRAW (`data.pools`, "bốc thăm chia bảng"), a group named
+ * after a pool lists exactly that pool's teams -- also before anything has been
+ * played -- and a question shared by several pools (one match holding every
+ * team, questions named 1.A.x / 1.B.x) only counts the pool's own teams, with
+ * positions re-numbered among them. Without a draw nothing changes.
  *
  * Input is the team-manager's `/round/:id/hexudon-summary` response. Positions
  * are the backend's (numbered among the teams that actually competed, absentees
@@ -50,12 +60,22 @@ export const coefFor = (coefs, n) => {
 export const classify = (matches) => {
 	const out = matches.map((m) => {
 		const parsed = NAME_RE.exec(m.question_name || "");
+		if (m.match_pool) {
+			return {
+				...m,
+				group: String(m.match_pool).toUpperCase(),
+				matchNo: parsed ? Number(parsed[3]) : null,
+				fromName: false,
+				source: "pool",
+			};
+		}
 		if (parsed) {
 			return {
 				...m,
 				group: parsed[2].toUpperCase(),
 				matchNo: Number(parsed[3]),
 				fromName: true,
+				source: "name",
 			};
 		}
 		return {
@@ -63,13 +83,14 @@ export const classify = (matches) => {
 			group: m.match_name || `#${m.match_id}`,
 			matchNo: null,
 			fromName: false,
+			source: "match",
 		};
 	});
-	// Fallback numbering: the unparsed questions of one match, by their stored
-	// order then name, become match 1, 2, 3... of that match-named group.
+	// Fallback numbering: the unnumbered questions of one match, by their stored
+	// order then name, become match 1, 2, 3... of that group.
 	const byMatch = new Map();
 	for (const row of out) {
-		if (row.fromName) continue;
+		if (row.matchNo !== null) continue;
 		const key = String(row.match_id);
 		if (!byMatch.has(key)) byMatch.set(key, []);
 		byMatch.get(key).push(row);
@@ -90,32 +111,79 @@ export const classify = (matches) => {
 const round2 = (n) => Math.round(n * 100) / 100;
 
 /**
+ * A question's rows narrowed to one pool's teams, positions re-numbered among
+ * them with the backend's own rules (lib/hexudonSummary.js): competing teams
+ * keep their relative order (ties stay tied), a team that did not compete
+ * takes the pool's last position.
+ */
+export const rowsWithinPool = (rows, poolTeamIds) => {
+	const inPool = (rows || []).filter((row) => poolTeamIds.has(String(row.team_id)));
+	const last = inPool.length;
+	const competing = inPool.filter((row) => row.competed);
+	return inPool.map((row) => {
+		if (!row.competed) return { ...row, position: last };
+		const ahead = competing.filter((other) => other.position < row.position).length;
+		return { ...row, position: ahead + 1 };
+	});
+};
+
+/** Letter labels sort A..Z then AA.. (not A, AA, B); anything else alphabetically. */
+const LETTERS = /^[A-Z]+$/;
+const groupOrder = (a, b) =>
+	LETTERS.test(a) && LETTERS.test(b)
+		? a.length - b.length || a.localeCompare(b)
+		: a.localeCompare(b);
+
+/**
  * @param data   `{matches, teams}` from the hexudon-summary endpoint
  * @param config `{coefs, scale, dnp}` (see DEFAULT_CONFIG)
- * @returns {{groups: Array, matchNos: number[]}} groups sorted by name, each
- *   `{group, fromName, scaleTop, columns[], teams[]}`; a team is
- *   `{team_id, team_name, rank, total, played, missed, cells: {[question_id]: cell}}`
- *   and a cell `{position, rp, coef, pts, dnp}`.
+ * @returns {{groups: Array, matchNos: number[], drawn: boolean}} groups sorted
+ *   by name, each `{group, fromName, fromDraw, source, scaleTop, columns[], teams[]}`;
+ *   a team is `{team_id, team_name, rank, total, played, missed, cells: {[question_id]: cell}}`
+ *   and a cell `{position, rp, coef, pts, dnp}`. `drawn` says the round has a draw.
  */
 export const buildGroupStandings = (data, config = DEFAULT_CONFIG) => {
 	const names = new Map(
 		(data?.teams || []).map((t) => [String(t.team_id), t.team_name]),
 	);
+	// The round's draw, if any: pool label -> its team ids.
+	const pools = new Map();
+	for (const pool of data?.pools || []) {
+		const label = String(pool.pool).toUpperCase();
+		pools.set(label, new Set((pool.team_ids || []).map(String)));
+		for (const t of pool.teams || []) {
+			if (!names.has(String(t.team_id))) names.set(String(t.team_id), t.team_name);
+		}
+	}
 	const tagged = classify(data?.matches || []);
 
 	const groups = new Map();
-	for (const q of tagged) {
-		if (!groups.has(q.group)) {
-			groups.set(q.group, {
-				group: q.group,
-				fromName: q.fromName,
+	const groupFor = (label, fromName, source) => {
+		if (!groups.has(label)) {
+			const drawnTeams = pools.get(label);
+			groups.set(label, {
+				group: label,
+				fromName,
+				source,
+				fromDraw: !!drawnTeams,
 				questions: [],
-				teamIds: new Set(),
+				// A drawn pool lists exactly its drawn teams, played or not.
+				teamIds: new Set(drawnTeams || []),
 			});
 		}
-		const g = groups.get(q.group);
-		g.questions.push(q);
-		for (const row of q.rows || []) g.teamIds.add(String(row.team_id));
+		return groups.get(label);
+	};
+	// Every pool gets a table straight after the draw, before any question.
+	for (const label of pools.keys()) groupFor(label, false, "pool");
+	for (const q of tagged) {
+		const g = groupFor(q.group, q.fromName, q.source);
+		if (g.fromDraw) {
+			// Only the pool's own teams count, positions among them.
+			g.questions.push({ ...q, rows: rowsWithinPool(q.rows, pools.get(q.group)) });
+		} else {
+			g.questions.push(q);
+			for (const row of q.rows || []) g.teamIds.add(String(row.team_id));
+		}
 	}
 
 	// "fixed" hands every group the same ladder, sized by the largest group of
@@ -126,9 +194,7 @@ export const buildGroupStandings = (data, config = DEFAULT_CONFIG) => {
 
 	const allMatchNos = new Set();
 	const out = [];
-	const sortedGroups = [...groups.values()].sort((a, b) =>
-		a.group.localeCompare(b.group),
-	);
+	const sortedGroups = [...groups.values()].sort((a, b) => groupOrder(a.group, b.group));
 	for (const g of sortedGroups) {
 		const scaleTop = config.scale === "group" ? g.teamIds.size : largest;
 		const columns = [...g.questions]
@@ -161,6 +227,7 @@ export const buildGroupStandings = (data, config = DEFAULT_CONFIG) => {
 			const coef = coefFor(config.coefs, q.matchNo);
 			for (const row of q.rows || []) {
 				const t = teams.get(String(row.team_id));
+				if (!t) continue;
 				const dnp = !row.competed;
 				const rp = Math.max(0, scaleTop - row.position + 1);
 				const pts = dnp && config.dnp === "zero" ? 0 : round2(rp * coef);
@@ -179,9 +246,21 @@ export const buildGroupStandings = (data, config = DEFAULT_CONFIG) => {
 		list.forEach((t, i) => {
 			t.rank = i + 1;
 		});
-		out.push({ group: g.group, fromName: g.fromName, scaleTop, columns, teams: list });
+		out.push({
+			group: g.group,
+			fromName: g.fromName,
+			fromDraw: g.fromDraw,
+			source: g.source,
+			scaleTop,
+			columns,
+			teams: list,
+		});
 	}
-	return { groups: out, matchNos: [...allMatchNos].sort((a, b) => a - b) };
+	return {
+		groups: out,
+		matchNos: [...allMatchNos].sort((a, b) => a - b),
+		drawn: pools.size > 0,
+	};
 };
 
 /** CSV of the grouped standings (with a BOM so Excel reads the Vietnamese). */

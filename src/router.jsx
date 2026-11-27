@@ -15,6 +15,7 @@ import Questions from "./pages/questions";
 import Answers from "./pages/answers";
 import ScoreSummary from "./pages/score-summary";
 import RoundStandings from "./pages/round-standings";
+import QuestionBank from "./pages/question-bank";
 import Login from "./pages/login";
 import NotFound from "./pages/not-found";
 import Forbidden from "./pages/forbidden";
@@ -182,6 +183,14 @@ const adminRoundStandingsRoute = createRoute({
 	component: RoundStandings,
 });
 
+// Question bank (superadmin only -- the page bounces anyone else; the
+// endpoints are requireAdmin).
+const adminQuestionBankRoute = createRoute({
+	getParentRoute: () => adminLayoutRoute,
+	path: "/admin/question-bank",
+	component: QuestionBank,
+});
+
 // Special routes
 const forbiddenRoute = createRoute({
 	getParentRoute: () => rootRoute,
@@ -230,6 +239,7 @@ const routeTree = rootRoute.addChildren([
 		adminAnswersRoute,
 		adminScoreSummaryRoute,
 		adminRoundStandingsRoute,
+		adminQuestionBankRoute,
 	]),
 	forbiddenRoute,
 	notFoundRoute,

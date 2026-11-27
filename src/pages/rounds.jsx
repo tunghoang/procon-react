@@ -17,6 +17,7 @@ import { useNavigate, useParams } from "@tanstack/react-router";
 import Context from "../context";
 import RoundDialog from "../dialogs/round";
 import { BulkAddTeamsToRoundDialog } from "../dialogs/round-teams";
+import DrawDialog from "../dialogs/draw";
 import AddIcon from "@mui/icons-material/Add";
 import CardData from "../components/card-data";
 import LoadingPage from "../components/loading-page";
@@ -31,6 +32,8 @@ const Rounds = () => {
 	const [selectedRound, setSelectedRound] = useState(null);
 	const [roundMatches, setRoundMatches] = useState([]);
 	const [loadingMatches, setLoadingMatches] = useState(false);
+	// The round whose draw dialog is open ("bốc thăm chia bảng"), or null.
+	const [drawRound, setDrawRound] = useState(null);
 	const { updateContext, team } = useContext(Context);
 	const navigate = useNavigate();
 	// Rounds themselves are superadmin-only; a group manager may still step
@@ -181,6 +184,7 @@ const Rounds = () => {
 										handleManageTeams={
 											isReadOnly ? null : () => handleManageTeams(round)
 										}
+										handleDraw={isReadOnly ? null : () => setDrawRound(round)}
 										handleEditDetail={
 											!canEnterMatches
 												? null
@@ -229,6 +233,11 @@ const Rounds = () => {
 				handleChange={(change) => {
 					setCurrentItem({ ...currentItem, ...change });
 				}}
+			/>
+			<DrawDialog
+				open={!!drawRound}
+				round={drawRound}
+				close={() => setDrawRound(null)}
 			/>
 			<BulkAddTeamsToRoundDialog
 				open={showTeamsDialog}

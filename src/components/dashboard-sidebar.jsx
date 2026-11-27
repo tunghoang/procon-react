@@ -12,6 +12,7 @@ import QuestionAnswerIcon from "@mui/icons-material/QuestionAnswer";
 import PeopleIcon from "@mui/icons-material/People";
 import SummarizeIcon from "@mui/icons-material/Summarize";
 import SchoolIcon from "@mui/icons-material/School";
+import InventoryIcon from "@mui/icons-material/Inventory2";
 
 // `superOnly` items are the organiser's structure; a group manager gets the
 // rest, scoped to its group by the backend.
@@ -36,6 +37,12 @@ const items = [
 		href: "/admin/questions",
 		icon: <QuizIcon fontSize="small" />,
 		title: "Questions",
+	},
+	{
+		href: "/admin/question-bank",
+		icon: <InventoryIcon fontSize="small" />,
+		title: "bank.nav",
+		superOnly: true,
 	},
 	{
 		href: "/admin/round-standings",

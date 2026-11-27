@@ -6,12 +6,15 @@ import RefreshIcon from "@mui/icons-material/Refresh";
 import DownloadIcon from "@mui/icons-material/Download";
 import PauseIcon from "@mui/icons-material/Pause";
 import PlayIcon from "@mui/icons-material/PlayArrow";
+import CasinoIcon from "@mui/icons-material/Casino";
 import { api } from "../api/commons";
 import { useFetchData } from "../api";
 import { SERVICE_API } from "../config/env";
 import PageToolbar from "../components/page-toolbar";
 import Context from "../context";
 import { debugError } from "../utils/debug";
+import { isSuperAdmin } from "../utils/roles";
+import DrawDialog from "../dialogs/draw";
 import {
 	DEFAULT_CONFIG,
 	buildGroupStandings,
@@ -143,7 +146,9 @@ const RoundPicker = ({ onPick }) => {
 
 const RoundStandings = () => {
 	const { formatMessage: tr } = useIntl();
-	const { round, updateContext } = useContext(Context);
+	const { round, team: me, updateContext } = useContext(Context);
+	// The draw dialog ("bốc thăm chia bảng") -- superadmin only.
+	const [drawOpen, setDrawOpen] = useState(false);
 	const searchParams = useSearch({ strict: false });
 	// A round picked on this page (below) is remembered in context, exactly as
 	// walking in through the Rounds page would have set it.
@@ -489,7 +494,10 @@ const RoundStandings = () => {
 						{tr({ id: "standings.group" }, { g: g.group })}{" "}
 						<mui.Typography component="span" variant="caption" color="text.secondary">
 							— {tr({ id: "standings.topPoints" }, { n: g.scaleTop })}
-							{!g.fromName && ` · ${tr({ id: "standings.groupFromMatch" })}`}
+							{g.fromDraw && ` · ${tr({ id: "standings.groupFromDraw" })}`}
+							{!g.fromDraw &&
+								g.source === "match" &&
+								` · ${tr({ id: "standings.groupFromMatch" })}`}
 						</mui.Typography>
 					</mui.Typography>
 					<mui.TableContainer sx={{ overflowX: "auto" }}>
@@ -622,6 +630,16 @@ const RoundStandings = () => {
 			<PageToolbar
 				title={tr({ id: "standings.title" })}
 				customBtns={[
+					...(isSuperAdmin(me)
+						? [
+								{
+									label: tr({ id: "draw.button" }),
+									icon: <CasinoIcon />,
+									fn: () => setDrawOpen(true),
+									color: "secondary",
+								},
+							]
+						: []),
 					// PageToolbar has no `actions` prop, so the manual refresh is
 					// an ordinary button -- needed once auto-refresh is paused.
 					{
@@ -674,17 +692,32 @@ const RoundStandings = () => {
 					{error && <mui.Alert severity="error">{error}</mui.Alert>}
 					{loading && <mui.LinearProgress />}
 
-					{!loading && !error && !teams.length && (
+					{coefMode && grouped.drawn && (
+						<mui.Typography variant="caption" color="text.secondary">
+							{tr({ id: "standings.drawNote" })}
+						</mui.Typography>
+					)}
+
+					{!loading && !error && !teams.length && !(coefMode && grouped.drawn) && (
 						<mui.Alert severity="warning">{tr({ id: "standings.empty" })}</mui.Alert>
 					)}
 
-					{!!teams.length && (coefMode ? groupTables : positionsTable)}
+					{/* A drawn round shows its pools before anything is scored. */}
+					{coefMode
+						? (!!teams.length || grouped.drawn) && groupTables
+						: !!teams.length && positionsTable}
 
 					{/* Matches the engine could not score (practice questions, games
 					    never initialised) are deliberately NOT shown here -- they stay
 					    in the API response and in the export's "Not scored" sheet. */}
 				</mui.Stack>
 			</mui.Paper>
+			<DrawDialog
+				open={drawOpen}
+				round={{ id: roundId, name: data?.round?.name || round?.name }}
+				close={() => setDrawOpen(false)}
+				onSaved={() => fetchSummary({ background: true })}
+			/>
 		</>
 	);
 };

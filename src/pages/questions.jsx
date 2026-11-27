@@ -1,10 +1,14 @@
 import * as mui from "@mui/material";
 import { useIntl } from "react-intl";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useApi, useFetchData } from "../api";
 import { api, getError, showMessage } from "../api/commons";
 import { apiBulkDeleteQuestions, apiResetQuestion } from "../api/question";
 import { QuestionDialog, QuestionDataDialog } from "../dialogs/question";
+import { CreateFromBankDialog } from "../dialogs/question-bank";
+import InventoryIcon from "@mui/icons-material/Inventory2";
+import Context from "../context";
+import { isSuperAdmin } from "../utils/roles";
 import { ScoreDataDialog } from "../dialogs/answer";
 import PageToolbar from "../components/page-toolbar";
 import DataTable from "../components/DataTable/data-table";
@@ -36,6 +40,7 @@ const Questions = () => {
 	const roundId =
 		routeParams.roundId || searchParams.roundId || searchParams.round_id;
 	const { formatMessage: tr } = useIntl();
+	const { team } = useContext(Context);
 	const [selectedIds, setSelectedIds] = useState([]);
 	const [question, setQuestion] = useState({});
 	const [dialogName, setDialogName] = useState("");
@@ -773,6 +778,18 @@ const Questions = () => {
 				showDelete={(selectedIds || []).length}
 				handleNew={clickNew}
 				handleDelete={clickDelete}
+				customBtns={
+					// The question bank is the organiser's (superadmin only).
+					isSuperAdmin(team)
+						? [
+								{
+									label: tr({ id: "bank.fromBank" }),
+									icon: <InventoryIcon sx={{ mr: 0.5 }} />,
+									fn: () => setDialogName("CreateFromBankDialog"),
+								},
+							]
+						: []
+				}
 			/>
 			<mui.Paper
 				component="main"
@@ -795,6 +812,11 @@ const Questions = () => {
 				close={closeDialog}
 				save={saveInstance}
 				handleChange={changeInstance}
+			/>
+			<CreateFromBankDialog
+				open={dialogName === "CreateFromBankDialog"}
+				close={closeDialog}
+				onDone={() => refetch()}
 			/>
 			<QuestionDataDialog
 				open={dialogName === "QuestionDataDialog"}

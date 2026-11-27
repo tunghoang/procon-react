@@ -6,6 +6,7 @@ import assert from "node:assert";
 import {
 	buildGroupStandings,
 	classify,
+	rowsWithinPool,
 	coefFor,
 	toCsv,
 	DEFAULT_CONFIG,
@@ -133,6 +134,93 @@ assert.strictEqual(coefFor([1, 0], 2), 0, "explicit 0 is honoured");
 	assert.strictEqual(m.groups[0].teams[0].team_name, "#99");
 	assert.deepStrictEqual(buildGroupStandings({}).groups, []);
 	assert.deepStrictEqual(buildGroupStandings(null).groups, []);
+}
+
+// --- draw: pools straight after the draw, nothing played yet -----------------------
+{
+	const m = buildGroupStandings({
+		teams: [],
+		matches: [],
+		pools: [
+			{ pool: "B", team_ids: ["3", "4"], teams: [{ team_id: "3", team_name: "Gamma" }, { team_id: "4", team_name: "Delta" }] },
+			{ pool: "A", team_ids: ["1", "2"], teams: [{ team_id: "1", team_name: "Alpha" }, { team_id: "2", team_name: "Beta" }] },
+		],
+	});
+	assert.strictEqual(m.drawn, true);
+	assert.deepStrictEqual(m.groups.map((g) => g.group), ["A", "B"]);
+	assert.deepStrictEqual(m.groups[0].teams.map((t) => [t.team_name, t.total]), [["Alpha", 0], ["Beta", 0]]);
+	assert.strictEqual(m.groups[0].fromDraw, true);
+	assert.deepStrictEqual(m.groups[0].columns, []);
+}
+
+// --- draw: one match for everybody, questions named per pool ------------------------
+// The engine ranks all six teams in each game; pool A must only see its own
+// three, re-numbered 1..3 among them, with its DNP team last.
+{
+	const all = rows(["1", 1], ["5", 2], ["2", 3], ["6", 4], ["3", 5, false], ["4", 5, false]);
+	const m = buildGroupStandings(
+		{
+			teams: data.teams,
+			matches: [q("s1", "1.A.1", 30, "All", all), q("s2", "1.B.1", 30, "All", all)],
+			pools: [
+				{ pool: "A", team_ids: ["1", "2", "3"] },
+				{ pool: "B", team_ids: ["4", "5", "6"] },
+			],
+		},
+		{ ...DEFAULT_CONFIG, scale: "group" },
+	);
+	const A = m.groups.find((g) => g.group === "A");
+	assert.deepStrictEqual(
+		A.teams.map((t) => [t.team_name, t.cells.s1.position, t.cells.s1.dnp]),
+		[
+			["Alpha", 1, false],
+			["Beta", 2, false],
+			["Gamma", 3, true],
+		],
+	);
+	assert.ok(!A.teams.some((t) => t.team_id === "5"), "a pool B team never shows in A");
+	const B = m.groups.find((g) => g.group === "B");
+	assert.deepStrictEqual(
+		B.teams.map((t) => [t.team_name, t.cells.s2.position]),
+		[
+			["Eps", 1],
+			["Zeta", 2],
+			["Delta", 3],
+		],
+	);
+}
+
+// --- draw: a pool match groups under its pool whatever the question is called -------
+{
+	const tagged = classify([
+		q("p1", "Board x", 40, "Bảng C", rows(["1", 1]), { match_pool: "c", question_order: 3 }),
+		q("p2", "2.C.4", 40, "Bảng C", rows(["1", 1]), { match_pool: "C" }),
+	]);
+	assert.deepStrictEqual(
+		tagged.map((t) => [t.group, t.matchNo, t.source]),
+		[
+			["C", 1, "pool"],
+			["C", 4, "pool"],
+		],
+	);
+}
+
+// --- tied engine positions stay tied inside a pool -------------------------------------
+{
+	const within = rowsWithinPool(
+		rows(["1", 2], ["2", 2], ["9", 1], ["3", 4]),
+		new Set(["1", "2", "3"]),
+	);
+	assert.deepStrictEqual(within.map((r) => [r.team_id, r.position]), [["1", 1], ["2", 1], ["3", 3]]);
+}
+
+// --- pool labels sort A..Z then AA ----------------------------------------------------
+{
+	const m = buildGroupStandings({
+		pools: ["AA", "B", "A"].map((pool) => ({ pool, team_ids: [] })),
+	});
+	assert.deepStrictEqual(m.groups.map((g) => g.group), ["A", "B", "AA"]);
+	assert.strictEqual(buildGroupStandings(data).drawn, false);
 }
 
 // --- CSV --------------------------------------------------------------------------
