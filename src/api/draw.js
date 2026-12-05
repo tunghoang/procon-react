@@ -10,7 +10,8 @@ const drawUrl = (roundId) => `${SERVICE_API}/round/${roundId}/draw`;
 export const apiGetDraw = (roundId) => api.get(drawUrl(roundId));
 
 /**
- * Draw without storing: {team_ids, pool_count, seed?, seeded_team_ids?, spread_schools?}
+ * Draw without storing: {team_ids, pool_count, seed?, seeded_team_ids?,
+ *   school_rule?: "ignore" | "spread" | "separate"} (400 if "separate" cannot hold)
  * -> {seed, pools: [{pool, team_ids, seeded_ids}], order: [{team_id, pool, seeded}]}
  */
 export const apiPreviewDraw = (roundId, body) => api.post(`${drawUrl(roundId)}/preview`, body);

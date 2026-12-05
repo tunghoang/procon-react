@@ -2,6 +2,8 @@ import * as mui from "@mui/material";
 import CasinoIcon from "@mui/icons-material/Casino";
 import StarIcon from "@mui/icons-material/Star";
 import SaveIcon from "@mui/icons-material/Save";
+import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
+import UndoIcon from "@mui/icons-material/Undo";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useIntl } from "react-intl";
 import { useConfirm } from "material-ui-confirm";
@@ -25,6 +27,13 @@ import { isPlayerAccount } from "../utils/roles";
  */
 
 const REVEAL_MS = 450;
+
+/** "ignore" | "spread" | "separate" -- see procon-team-manager lib/draw.js. */
+const SCHOOL_RULES = ["separate", "spread", "ignore"];
+
+/** The school rule a saved draw was made with (older draws only had the boolean). */
+const schoolRuleOf = (meta) =>
+	meta?.school_rule || (meta?.spread_schools === false ? "ignore" : "spread");
 
 /** Saved draw (GET) -> the editable layout shape used below. */
 const layoutFromSaved = (draw) => ({
@@ -57,7 +66,7 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 	const [selected, setSelected] = useState([]);
 	const [poolCount, setPoolCount] = useState(4);
 	const [seeded, setSeeded] = useState([]);
-	const [spreadSchools, setSpreadSchools] = useState(true);
+	const [schoolRule, setSchoolRule] = useState("spread");
 	const [seed, setSeed] = useState("");
 	const [reveal, setReveal] = useState(true);
 	const [layout, setLayout] = useState(null);
@@ -65,6 +74,8 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 	const [dirty, setDirty] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState(null);
+	// The last draw failed, so the pools on screen are the previous result.
+	const [stale, setStale] = useState(false);
 	const [menu, setMenu] = useState(null); // {anchor, teamId, from}
 	const [template, setTemplate] = useState("Bảng {pool}");
 	const [matchResult, setMatchResult] = useState(null);
@@ -80,9 +91,13 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 		if (!open || !round?.id) return undefined;
 		let cancelled = false;
 		setError(null);
+		setStale(false);
 		setMatchResult(null);
 		setDirty(false);
 		setShown(Infinity);
+		setSaved(null);
+		setSelected([]);
+		setSeeded([]);
 		apiGetDraw(round.id)
 			.then((draw) => {
 				if (cancelled) return;
@@ -91,7 +106,7 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 					setLayout(layoutFromSaved(draw));
 					setPoolCount(draw.pools.length);
 					if (draw.meta?.seed != null) setSeed(String(draw.meta.seed));
-					if (draw.meta?.spread_schools === false) setSpreadSchools(false);
+					setSchoolRule(schoolRuleOf(draw.meta));
 				} else {
 					setLayout(null);
 				}
@@ -114,9 +129,13 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 			);
 			setSeeded(players.filter((t) => seededIds.has(Number(t.id))));
 		} else {
-			setSelected(inRound);
-			setSeeded([]);
-			if (inRound.length) setPoolCount(Math.max(1, Math.ceil(inRound.length / 4)));
+			// No saved draw (never drawn, or just cleared): keep a selection the
+			// admin already made, so "clear, then draw again" needs no re-picking.
+			setSelected((prev) => {
+				if (prev.length) return prev;
+				if (inRound.length) setPoolCount(Math.max(1, Math.ceil(inRound.length / 4)));
+				return inRound;
+			});
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [open, players, saved]);
@@ -134,14 +153,16 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 				seeded_team_ids: seeded
 					.filter((t) => selected.some((s) => s.id === t.id))
 					.map((t) => t.id),
-				spread_schools: spreadSchools,
+				school_rule: schoolRule,
 			});
 			setSeed(String(out.seed));
+			setStale(false);
 			setLayout({
 				pools: out.pools,
 				order: out.order,
 				meta: {
 					seed: out.seed,
+					school_rule: out.school_rule,
 					spread_schools: out.spread_schools,
 					seeded_team_ids: out.seeded_team_ids,
 				},
@@ -162,7 +183,25 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 				setShown(Infinity);
 			}
 		} catch (e) {
-			setError(getError(e));
+			const tooBig = e.response?.data?.schools;
+			setError(
+				Array.isArray(tooBig) && tooBig.length
+					? tr(
+							{ id: "draw.schoolTooBig" },
+							{
+								k: Number(poolCount),
+								min: Math.max(...tooBig.map((x) => x.count)),
+								list: tooBig
+									.map(
+										(x) =>
+											`${x.name || `#${x.school}`} (${tr({ id: "draw.teamCount" }, { n: x.count })})`,
+									)
+									.join(", "),
+							},
+						)
+					: getError(e),
+			);
+			if (layout?.pools?.length) setStale(true);
 		} finally {
 			setBusy(false);
 		}
@@ -203,6 +242,8 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 			}),
 		}));
 		setDirty(true);
+		setStale(false);
+		setError(null);
 	};
 
 	const save = async () => {
@@ -222,22 +263,62 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 		}
 	};
 
+	/**
+	 * Clear the draw result. An unsaved result is just dropped; a saved one is
+	 * deleted on the server (after a confirmation) -- the pool matches stay.
+	 */
 	const remove = async () => {
-		try {
-			await confirm({ title: tr({ id: "draw.deleteConfirm" }) });
-		} catch {
-			return;
+		const hasSaved = saved?.pools?.length > 0;
+		if (hasSaved) {
+			try {
+				await confirm({
+					title: tr({ id: "draw.delete" }),
+					description: tr({ id: "draw.deleteConfirm" }, { round: round?.name || "" }),
+					confirmationText: tr({ id: "draw.delete" }),
+					cancellationText: tr({ id: "Cancel" }),
+					confirmationButtonProps: { color: "error", variant: "contained" },
+				});
+			} catch {
+				return;
+			}
 		}
-		try {
-			await apiDeleteDraw(round.id);
-			setSaved(null);
+		stopReveal();
+		setError(null);
+		setStale(false);
+		setMatchResult(null);
+		if (!hasSaved) {
 			setLayout(null);
 			setDirty(false);
+			setShown(Infinity);
+			return;
+		}
+		setBusy(true);
+		try {
+			await apiDeleteDraw(round.id);
+			setSaved(await apiGetDraw(round.id));
+			setLayout(null);
+			setDirty(false);
+			setShown(Infinity);
 			showMessage(tr({ id: "draw.deleted" }), "success");
 			onSaved?.();
 		} catch (e) {
 			setError(getError(e));
+		} finally {
+			setBusy(false);
 		}
+	};
+
+	/** Throw away an unsaved re-draw / hand edit and show the saved draw again. */
+	const revert = () => {
+		stopReveal();
+		setLayout(layoutFromSaved(saved));
+		setPoolCount(saved.pools.length);
+		setSchoolRule(schoolRuleOf(saved.meta));
+		if (saved.meta?.seed != null) setSeed(String(saved.meta.seed));
+		setDirty(false);
+		setShown(Infinity);
+		setError(null);
+		setStale(false);
 	};
 
 	const createMatches = async () => {
@@ -257,6 +338,34 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 
 	const teamLabel = (id) => byId.get(Number(id))?.name || `#${id}`;
 	const schoolOf = (id) => byId.get(Number(id))?.group?.name || null;
+	const schoolIdOf = (id) => {
+		const team = byId.get(Number(id));
+		const g = team?.group_id ?? team?.group?.id;
+		return g === null || g === undefined || g === "" ? null : String(g);
+	};
+
+	// Teams sharing a pool with a team of their own school (a hand edit, or a
+	// "spread" draw that had to double a school up).
+	const clashing = useMemo(() => {
+		const out = new Set();
+		for (const p of layout?.pools || []) {
+			const bySchool = new Map();
+			for (const id of p.team_ids.map(Number)) {
+				const school = schoolIdOf(id);
+				if (school === null) continue;
+				bySchool.set(school, [...(bySchool.get(school) || []), id]);
+			}
+			for (const ids of bySchool.values()) if (ids.length > 1) ids.forEach((id) => out.add(id));
+		}
+		return out;
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [layout, byId]);
+	const layoutRule = schoolRuleOf(layout?.meta);
+	const separateBroken = layoutRule === "separate" && clashing.size > 0;
+	const hasSaved = saved?.pools?.length > 0;
+	// Selected teams with no school: the school rule cannot see them, so they
+	// never count as a clash -- usually a team nobody put in its school's group.
+	const noSchool = selected.filter((t) => schoolIdOf(t.id) === null);
 	const poolMatch = (pool) => (saved?.pool_matches || []).find((m) => m.pool === pool);
 	const nSelected = selected.length;
 	const sizes =
@@ -362,15 +471,20 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 						/>
 					</mui.Stack>
 					<mui.Stack direction="row" spacing={2} alignItems="center" useFlexGap flexWrap="wrap">
-						<mui.FormControlLabel
-							control={
-								<mui.Switch
-									checked={spreadSchools}
-									onChange={(e) => setSpreadSchools(e.target.checked)}
-								/>
-							}
-							label={tr({ id: "draw.spreadSchools" })}
-						/>
+						<mui.TextField
+							select
+							size="small"
+							label={tr({ id: "draw.schoolRule" })}
+							value={schoolRule}
+							onChange={(e) => setSchoolRule(e.target.value)}
+							helperText={tr({ id: `draw.schoolRule.${schoolRule}.hint` })}
+							sx={{ width: 340 }}>
+							{SCHOOL_RULES.map((rule) => (
+								<mui.MenuItem key={rule} value={rule}>
+									{tr({ id: `draw.schoolRule.${rule}` })}
+								</mui.MenuItem>
+							))}
+						</mui.TextField>
 						<mui.FormControlLabel
 							control={<mui.Switch checked={reveal} onChange={(e) => setReveal(e.target.checked)} />}
 							label={tr({ id: "draw.reveal" })}
@@ -391,12 +505,63 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 						</mui.Button>
 					</mui.Stack>
 
+					{schoolRule !== "ignore" && noSchool.length > 0 && (
+						<mui.Alert severity="warning">
+							{tr(
+								{ id: "draw.noSchool" },
+								{
+									n: noSchool.length,
+									total: nSelected,
+									names:
+										noSchool
+											.slice(0, 10)
+											.map((t) => t.name)
+											.join(", ") + (noSchool.length > 10 ? ", …" : ""),
+								},
+							)}
+						</mui.Alert>
+					)}
 					{busy && <mui.LinearProgress />}
 					{error && <mui.Alert severity="error">{error}</mui.Alert>}
+					{clashing.size > 0 && !revealing && (
+						<mui.Alert severity={separateBroken ? "error" : "warning"}>
+							{tr(
+								{ id: separateBroken ? "draw.clashSeparate" : "draw.clashSpread" },
+								{ n: clashing.size },
+							)}
+						</mui.Alert>
+					)}
 
+					{layout?.pools?.length > 0 && (
+						<mui.Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+							<mui.Typography variant="subtitle1" fontWeight={600}>
+								{tr({ id: "draw.result" })}
+							</mui.Typography>
+							{stale && (
+								<mui.Typography variant="body2" color="warning.main">
+									{tr({ id: "draw.staleResult" })}
+								</mui.Typography>
+							)}
+							<mui.Box sx={{ flex: 1 }} />
+							{hasSaved && dirty && (
+								<mui.Button startIcon={<UndoIcon />} disabled={busy} onClick={revert}>
+									{tr({ id: "draw.revert" })}
+								</mui.Button>
+							)}
+							<mui.Button
+								color="error"
+								variant="outlined"
+								startIcon={<DeleteSweepIcon />}
+								disabled={busy}
+								onClick={remove}>
+								{tr({ id: hasSaved ? "draw.delete" : "draw.clear" })}
+							</mui.Button>
+						</mui.Stack>
+					)}
 					{layout?.pools?.length > 0 && (
 						<mui.Box
 							sx={{
+								opacity: stale ? 0.45 : 1,
 								display: "grid",
 								gap: 1.5,
 								gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
@@ -424,11 +589,20 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 										<mui.Stack spacing={0.5} sx={{ mt: 1 }}>
 											{ids.map((id) => {
 												const isSeeded = (p.seeded_ids || []).some((s) => Number(s) === id);
+												const clash = clashing.has(id) && !revealing;
 												return (
 													<mui.Chip
 														key={id}
 														size="small"
-														color={id === lastPlaced ? "primary" : "default"}
+														color={
+															id === lastPlaced
+																? "primary"
+																: clash
+																	? separateBroken
+																		? "error"
+																		: "warning"
+																	: "default"
+														}
 														variant={id === lastPlaced ? "filled" : "outlined"}
 														icon={isSeeded ? <StarIcon fontSize="small" /> : undefined}
 														label={
@@ -511,11 +685,6 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 				</mui.Menu>
 			</mui.DialogContent>
 			<mui.DialogActions>
-				{saved?.pools?.length > 0 && (
-					<mui.Button color="error" onClick={remove} disabled={busy}>
-						{tr({ id: "draw.delete" })}
-					</mui.Button>
-				)}
 				<mui.Box sx={{ flex: 1 }} />
 				<mui.Button onClick={handleClose} disabled={busy}>
 					{tr({ id: "Close" })}
@@ -524,7 +693,7 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 					variant="contained"
 					startIcon={<SaveIcon />}
 					onClick={save}
-					disabled={busy || !dirty || revealing || !layout?.pools?.length}>
+					disabled={busy || !dirty || revealing || !layout?.pools?.length || separateBroken}>
 					{tr({ id: "draw.save" })}
 				</mui.Button>
 			</mui.DialogActions>
