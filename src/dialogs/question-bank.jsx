@@ -282,7 +282,7 @@ export const BankImportDialog = ({ open, close, onDone }) => {
 						fullWidth
 						value={text}
 						onChange={(e) => setText(e.target.value)}
-						placeholder='[{"daySeconds": [...], "daySteps": [...], "map": {...}, "spots": [...], "fuelLimits": ..., "busyThreshold": ..., "jammedThreshold": ..., "teams": [{"team_id": 1, "agents": [...]}]}]'
+						placeholder='[{"daySeconds": [...], "daySteps": [...], "map": {...}, "spots": [...], "fuelLimits": ..., "busyThreshold": ..., "jammedThreshold": ..., "agents": [start cells]}]'
 						inputProps={{ style: { fontFamily: "monospace", fontSize: 12 } }}
 					/>
 					{error && <mui.Alert severity="error">{error}</mui.Alert>}

@@ -7,6 +7,18 @@
  * Structural check for a pasted /game/init body (the Manual tab). Returns a
  * list of human-readable problems; empty means it looks like a valid init.
  */
+/**
+ * The start layout every team shares: top-level `agents` (no team ids needed),
+ * else the first teams[] entry with agents. Mirrors procon-team-manager
+ * lib/bank.js#startLayoutOf.
+ */
+export const startLayoutOf = (obj) => {
+	if (Array.isArray(obj?.agents) && obj.agents.length) return obj.agents;
+	return (Array.isArray(obj?.teams) ? obj.teams : []).find(
+		(t) => Array.isArray(t?.agents) && t.agents.length,
+	)?.agents ?? null;
+};
+
 export const validateInitShape = (obj) => {
 	const problems = [];
 	if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
@@ -75,7 +87,7 @@ export const validateInitShape = (obj) => {
 	// Spot placement (docs): on Plain, one per cell, count in [agents, max(w,h)],
 	// stock in [1, agents].
 	const flat = Array.isArray(map?.cells) ? map.cells.flat() : null;
-	const nAgents = Array.isArray(obj.teams?.[0]?.agents) ? obj.teams[0].agents.length : 0;
+	const nAgents = startLayoutOf(obj)?.length ?? 0;
 	if (Array.isArray(obj.spots) && flat) {
 		const seen = new Set();
 		for (const s of obj.spots) {
@@ -95,34 +107,42 @@ export const validateInitShape = (obj) => {
 		}
 	}
 
-	// Teams + agent start cells (docs E27): 3-8 agents; distinct, on Plain,
-	// spot-free; identical starting layout for every team.
-	if (!Array.isArray(obj.teams) || !obj.teams.length) {
-		problems.push("teams must be a non-empty array of {team_id, agents}");
+	// Agent start cells (docs E27): 3-8 agents; distinct, on Plain, spot-free;
+	// identical starting layout for every team. NO team ids are needed: a
+	// top-level `agents: [cell, ...]` is the layout, and the match roster fills
+	// teams[] in on the server (procon-team-manager applyMatchRoster). A pasted
+	// teams[] is still accepted and checked.
+	const layouts = [];
+	if (Array.isArray(obj.agents)) layouts.push(["agents", obj.agents]);
+	if (Array.isArray(obj.teams)) {
+		obj.teams.forEach((t, i) => layouts.push([`teams[${i}].agents`, t?.agents]));
+	}
+	if (!layouts.length) {
+		problems.push("agents (3-8 start cells shared by every team) is required -- no team ids needed");
 	} else {
 		const spotCells = new Set((obj.spots || []).map((s) => s.pos));
-		const layout0 = Array.isArray(obj.teams[0]?.agents) ? obj.teams[0].agents.join(",") : null;
-		obj.teams.forEach((t, i) => {
-			if (!Array.isArray(t.agents) || t.agents.length < 3 || t.agents.length > 8) {
-				problems.push(`teams[${i}].agents must list 3-8 start cells`);
+		const layout0 = startLayoutOf(obj)?.join(",") ?? null;
+		layouts.forEach(([label, agents]) => {
+			if (!Array.isArray(agents) || agents.length < 3 || agents.length > 8) {
+				problems.push(`${label} must list 3-8 start cells`);
 				return;
 			}
-			if (new Set(t.agents).size !== t.agents.length) {
-				problems.push(`teams[${i}] start cells must be distinct`);
+			if (new Set(agents).size !== agents.length) {
+				problems.push(`${label}: start cells must be distinct`);
 			}
 			if (flat) {
-				for (const cell of t.agents) {
+				for (const cell of agents) {
 					if (!(Number.isInteger(cell) && cell >= 0 && cell < flat.length)) {
-						problems.push(`teams[${i}] start cell ${cell} is out of range`);
+						problems.push(`${label}: start cell ${cell} is out of range`);
 					} else if (flat[cell] !== 0) {
-						problems.push(`teams[${i}] start cell ${cell} must be on a Plain cell`);
+						problems.push(`${label}: start cell ${cell} must be on a Plain cell`);
 					} else if (spotCells.has(cell)) {
-						problems.push(`teams[${i}] start cell ${cell} must not hold a spot`);
+						problems.push(`${label}: start cell ${cell} must not hold a spot`);
 					}
 				}
 			}
-			if (layout0 !== null && t.agents.join(",") !== layout0) {
-				problems.push(`teams[${i}] must have the same starting layout as team 0`);
+			if (layout0 !== null && agents.join(",") !== layout0) {
+				problems.push(`${label} must have the same starting layout as every team`);
 			}
 		});
 	}

@@ -36,7 +36,7 @@ import Context from "../context";
 import CodeEditor from "../components/code-editor";
 import { generateMap, getDifficulties, getGameError } from "../api/gameService";
 import { withZeroSeconds } from "../utils/commons";
-import { validateInitShape } from "../components/procon26/board-generator";
+import { startLayoutOf, validateInitShape } from "../components/procon26/board-generator";
 import HexBoard from "../components/procon26/hex-board";
 import { isSuperAdmin } from "../utils/roles";
 import { BankTab } from "./question-bank";
@@ -241,10 +241,10 @@ const QuestionDialog = ({ open, instance, close, save, handleChange }) => {
 	 * remapping to the match's real teams just copies the first team's agents).
 	 */
 	const buildInit = (board, selectionSeconds) => {
-		if (!board?.teams?.[0]?.agents?.length) {
-			throw new Error("the board has no start layout (teams[0].agents)");
+		const sharedAgents = startLayoutOf(board);
+		if (!sharedAgents) {
+			throw new Error("the board has no start layout (agents)");
 		}
-		const sharedAgents = board.teams[0].agents;
 		// The single point where a start time reaches the engine: pin it to the
 		// whole minute the admin actually chose. The picker edits only hours and
 		// minutes but keeps whatever seconds its value had, and every deadline
@@ -271,6 +271,7 @@ const QuestionDialog = ({ open, instance, close, save, handleChange }) => {
 			teams: matchTeams.map((t) => ({ team_id: String(t.id), agents: sharedAgents })),
 		};
 		delete init.game_id; // meaningless until the question is actually created
+		delete init.agents; // folded into teams[] above; not an engine field
 		return init;
 	};
 
@@ -688,7 +689,7 @@ const QuestionDialog = ({ open, instance, close, save, handleChange }) => {
 											rows={10}
 											fullWidth
 											variant="outlined"
-											placeholder='{"startsAt": ..., "daySeconds": [...], "daySteps": [...], "map": {...}, "spots": [...], "fuelLimits": ..., "players": ..., "busyThreshold": ..., "jammedThreshold": ..., "teams": [...], "agent_selection_time_limit": ...}'
+											placeholder='{"startsAt": ..., "daySeconds": [...], "daySteps": [...], "map": {...}, "spots": [...], "fuelLimits": ..., "players": ..., "busyThreshold": ..., "jammedThreshold": ..., "agents": [...], "agent_selection_time_limit": ...}'
 											value={manualText}
 											onChange={(evt) => setManualText(evt.target.value)}
 										/>

@@ -1,5 +1,6 @@
 import { Paper, Chip, Box, Typography } from "@mui/material";
 import GroupAddIcon from "@mui/icons-material/GroupAdd";
+import UploadIcon from "@mui/icons-material/Upload";
 import { useIntl } from "react-intl";
 import { useContext, useEffect, useState } from "react";
 import { useSearch } from "@tanstack/react-router";
@@ -11,6 +12,7 @@ import { GroupMembersDialog } from "../dialogs/group";
 import PageToolbar from "../components/page-toolbar";
 import DataTable from "../components/DataTable/data-table";
 import TeamPasswordDialog from "../dialogs/password";
+import TeamImportDialog from "../dialogs/team-import";
 import Context from "../context";
 import { isManager, isSuperAdmin, managerGroupId } from "../utils/roles";
 
@@ -282,7 +284,16 @@ const Teams = () => {
 									icon: <GroupAddIcon />,
 								},
 							]
-						: []
+						: superadmin
+							? [
+									{
+										label: tr({ id: "teamImport.button" }),
+										fn: () => setDialogName("TeamImportDialog"),
+										color: "primary",
+										icon: <UploadIcon />,
+									},
+								]
+							: []
 				}
 			/>
 			<Paper
@@ -313,6 +324,13 @@ const Teams = () => {
 				save={saveInstance}
 				handleChange={changeInstance}
 			/>
+			{superadmin && (
+				<TeamImportDialog
+					open={dialogName === "TeamImportDialog"}
+					close={closeDialog}
+					onDone={refetch}
+				/>
+			)}
 			{manager && (
 				<GroupMembersDialog
 					open={dialogName === "GroupMembersDialog"}
