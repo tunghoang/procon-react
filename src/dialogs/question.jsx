@@ -20,6 +20,8 @@ import {
 	InputLabel,
 	FormControl,
 	CircularProgress,
+	Checkbox,
+	FormControlLabel,
 } from "@mui/material";
 import makeStyles from "@mui/styles/makeStyles";
 import { DateTimePicker } from "@mui/x-date-pickers";
@@ -362,6 +364,20 @@ const QuestionDialog = ({ open, instance, close, save, handleChange }) => {
 		return board;
 	}, [instance?.raw_questions, instance?.question_data]);
 
+	/**
+	 * "Freestyle map" = the engine's `allow_decorative_islands`: Pond-locked
+	 * islands (e.g. Hoang Sa / Truong Sa on the Vietnam map) are allowed and only
+	 * the start cells and spots must be connected. Off = the official rule (every
+	 * non-Pond cell reachable). Only a real `true` is ever sent.
+	 */
+	const freestyle = hexudonPreview?.allow_decorative_islands === true;
+	const setFreestyle = (on) => {
+		const next = { ...instance.raw_questions };
+		if (on) next.allow_decorative_islands = true;
+		else delete next.allow_decorative_islands;
+		handleChange({ raw_questions: next });
+	};
+
 	const startsAtLabel = instance?.raw_questions?.startsAt
 		? new Date(instance.raw_questions.startsAt * 1000).toLocaleString()
 		: null;
@@ -441,6 +457,15 @@ const QuestionDialog = ({ open, instance, close, save, handleChange }) => {
 							<Alert severity="warning" sx={{ mb: 2 }}>
 								{tr({ id: "questions.boardImmutable" })}
 							</Alert>
+							{freestyle && (
+								<Chip
+									size="small"
+									color="secondary"
+									sx={{ mb: 1 }}
+									label={tr({ id: "questions.freestyle" })}
+									title={tr({ id: "questions.freestyleHint" })}
+								/>
+							)}
 							{hexudonPreview && <HexBoard mapConfig={hexudonPreview} radius={9} />}
 						</Box>
 					) : (
@@ -698,6 +723,23 @@ const QuestionDialog = ({ open, instance, close, save, handleChange }) => {
 									</Stack>
 								)}
 							</Box>
+							{instance?.raw_questions?.map && (
+								<Box sx={{ mt: 1 }}>
+									<FormControlLabel
+										control={
+											<Checkbox
+												size="small"
+												checked={freestyle}
+												onChange={(evt) => setFreestyle(evt.target.checked)}
+											/>
+										}
+										label={tr({ id: "questions.freestyle" })}
+									/>
+									<Typography variant="caption" color="textSecondary" component="div">
+										{tr({ id: "questions.freestyleHint" })}
+									</Typography>
+								</Box>
+							)}
 						</Box>
 					)}
 				</Stack>

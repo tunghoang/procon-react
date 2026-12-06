@@ -246,6 +246,8 @@
   "questions.manualHint": "Paste the full /game/init JSON body (without game_id). It is validated before being accepted. The MATCH ROSTER is applied server-side: whatever teams[].team_id you paste is replaced by this match's current teams, so add the teams to the match first and do not bother matching the ids. Keep at least one teams[] entry with a non-empty agents list -- that start layout is shared by every team.",
   "questions.manualLabel": "Raw init JSON",
   "questions.manualApply": "Validate & apply",
+  "questions.freestyle": "Freestyle map",
+  "questions.freestyleHint": "Allows cells no agent can reach (e.g. offshore islands surrounded by Pond). Only the start cells and the spots must be connected. This departs from the official rule that every non-Pond cell is reachable; teams see the board marked Freestyle.",
   "questions.copyData": "Copy data",
   "questions.openGame": "Open game view",
   "questions.reset": "Reset (replay from scratch)",

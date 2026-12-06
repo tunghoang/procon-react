@@ -246,6 +246,8 @@
   "questions.manualHint": "Dán toàn bộ JSON body của /game/init (không có game_id). Dữ liệu sẽ được kiểm tra trước khi chấp nhận. DANH SÁCH ĐỘI của trận được áp dụng ở phía server: teams[].team_id bạn dán vào sẽ bị thay bằng danh sách đội hiện tại của trận, nên hãy thêm đội vào trận trước và không cần khớp id. Vẫn phải giữ ít nhất một phần tử teams[] có mảng agents không rỗng -- đó là vị trí xuất phát dùng chung cho mọi đội.",
   "questions.manualLabel": "Init JSON thô",
   "questions.manualApply": "Kiểm tra & áp dụng",
+  "questions.freestyle": "Map freestyle",
+  "questions.freestyleHint": "Cho phép có ô không agent nào tới được (ví dụ đảo ngoài khơi bị Pond bao quanh). Chỉ cần các ô xuất phát và các spot liên thông. Như vậy là lệch luật gốc (mọi ô không phải Pond đều tới được); các đội sẽ thấy board được đánh dấu Freestyle.",
   "questions.copyData": "Sao chép dữ liệu",
   "questions.openGame": "Mở màn hình trận",
   "questions.reset": "Reset (chơi lại từ đầu)",

@@ -18,6 +18,7 @@ import {
 	BankPreviewDialog,
 	DIFFICULTIES,
 	DifficultyChip,
+	FreestyleChip,
 	formatDuration,
 } from "../dialogs/question-bank";
 import { isSuperAdmin } from "../utils/roles";
@@ -90,7 +91,12 @@ const QuestionBank = () => {
 			field: "difficulty",
 			headerName: tr({ id: "questions.difficulty" }),
 			width: 130,
-			renderCell: ({ row }) => <DifficultyChip value={row.difficulty} />,
+			renderCell: ({ row }) => (
+				<mui.Stack direction="row" spacing={0.5} alignItems="center" sx={{ height: "100%" }}>
+					<DifficultyChip value={row.difficulty} />
+					{row.freestyle && <FreestyleChip />}
+				</mui.Stack>
+			),
 		},
 		{
 			field: "size",

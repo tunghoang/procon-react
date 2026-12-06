@@ -31,6 +31,19 @@ const DIFFICULTY_COLOR = {
 	very_hard: "error",
 };
 
+/** Marks a "freestyle" board (allow_decorative_islands): islands allowed. */
+export const FreestyleChip = () => {
+	const { formatMessage: tr } = useIntl();
+	return (
+		<mui.Chip
+			size="small"
+			color="secondary"
+			label={tr({ id: "questions.freestyle" })}
+			title={tr({ id: "questions.freestyleHint" })}
+		/>
+	);
+};
+
 /** A difficulty chip; unknown/empty labels are shown as they are. */
 export const DifficultyChip = ({ value }) => {
 	const { formatMessage: tr } = useIntl();
@@ -320,6 +333,7 @@ export const BankPreviewDialog = ({ open, close, bankId }) => {
 					<mui.Stack spacing={1.5}>
 						<mui.Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
 							<DifficultyChip value={item.difficulty} />
+							{item.freestyle && <FreestyleChip />}
 							{[
 								[tr({ id: "questions.mapSize" }), `${item.width}×${item.height}`],
 								[tr({ id: "questions.days" }), item.days],

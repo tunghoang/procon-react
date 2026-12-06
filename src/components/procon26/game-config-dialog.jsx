@@ -87,6 +87,14 @@ const GameConfigDialog = ({ open, onClose, gameId }) => {
 							{config.is_practice && (
 								<Chip size="small" color="info" label={tr({ id: "match.practice" })} />
 							)}
+							{config.allow_decorative_islands && (
+								<Chip
+									size="small"
+									color="secondary"
+									label={tr({ id: "questions.freestyle" })}
+									title={tr({ id: "questions.freestyleHint" })}
+								/>
+							)}
 						</Stack>
 
 						<Grid container spacing={2}>
