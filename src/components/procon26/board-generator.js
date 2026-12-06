@@ -19,7 +19,14 @@ export const startLayoutOf = (obj) => {
 	)?.agents ?? null;
 };
 
-export const validateInitShape = (obj) => {
+/**
+ * @param {object} obj  a pasted /game/init body
+ * @param {object} [opts]
+ * @param {boolean} [opts.openEnded]  the board is for a competitive-practice
+ *   match (is_practice + no_reset): the engine only needs >= 1 configured day
+ *   there (game_service.py#_validate_config), not the official 4-10.
+ */
+export const validateInitShape = (obj, { openEnded = false } = {}) => {
 	const problems = [];
 	if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
 		return ["must be a JSON object shaped like the /game/init body"];
@@ -47,8 +54,12 @@ export const validateInitShape = (obj) => {
 	const w = map?.width;
 	const h = map?.height;
 	if (Array.isArray(obj.daySteps)) {
-		if (obj.daySteps.length < 4 || obj.daySteps.length > 10) {
-			problems.push("a match must have 4 to 10 days");
+		if (openEnded) {
+			if (obj.daySteps.length < 1) problems.push("competitive practice needs at least 1 day");
+		} else if (obj.daySteps.length < 4 || obj.daySteps.length > 10) {
+			problems.push(
+				"a match must have 4 to 10 days (competitive practice matches need only 1 or more)",
+			);
 		}
 		if (Number.isInteger(w) && Number.isInteger(h)) {
 			const lo = w + h;

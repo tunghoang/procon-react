@@ -340,7 +340,12 @@ const QuestionDialog = ({ open, instance, close, save, handleChange }) => {
 	const handleManualApply = () => {
 		try {
 			const parsed = JSON.parse(manualText);
-			const problems = validateInitShape(parsed);
+			// Same day-count rule as the engine: competitive practice
+			// (is_practice + no_reset) is open-ended and needs only >= 1 day.
+			const match = matches.find((item) => item.id === instance?.match_id);
+			const problems = validateInitShape(parsed, {
+				openEnded: !!(match?.is_practice && match?.no_reset),
+			});
 			setManualErrors(problems);
 			if (problems.length) return;
 			handleChange({ type: "hexudon", raw_questions: parsed, bank_id: null });
