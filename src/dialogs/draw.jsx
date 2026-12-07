@@ -481,7 +481,6 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 							label={tr({ id: "draw.seed" })}
 							value={seed}
 							onChange={(e) => setSeed(e.target.value)}
-							helperText={tr({ id: "draw.seedHint" })}
 							sx={{ width: 170 }}
 						/>
 					</mui.Stack>
@@ -492,7 +491,9 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 							label={tr({ id: "draw.schoolRule" })}
 							value={schoolRule}
 							onChange={(e) => setSchoolRule(e.target.value)}
-							helperText={tr({ id: `draw.schoolRule.${schoolRule}.hint` })}
+							helperText={
+								schoolRule === "separate" ? undefined : tr({ id: `draw.schoolRule.${schoolRule}.hint` })
+							}
 							sx={{ width: 340 }}>
 							{SCHOOL_RULES.map((rule) => (
 								<mui.MenuItem key={rule} value={rule}>
