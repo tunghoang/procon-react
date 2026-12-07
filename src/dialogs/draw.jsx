@@ -4,6 +4,7 @@ import StarIcon from "@mui/icons-material/Star";
 import SaveIcon from "@mui/icons-material/Save";
 import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
 import UndoIcon from "@mui/icons-material/Undo";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useIntl } from "react-intl";
 import { useConfirm } from "material-ui-confirm";
@@ -17,6 +18,10 @@ import {
 	apiSaveDraw,
 } from "../api/draw";
 import { isPlayerAccount } from "../utils/roles";
+import { copySheet, poolSheet } from "../utils/pool-sheet";
+
+// Remembered across openings: the header the organiser uses in its own sheet.
+const COPY_HEADER_KEY = "draw.copyHeader";
 
 /**
  * "Bốc thăm chia bảng" for one round (SUPERADMIN). Draw on the server (seeded,
@@ -70,6 +75,9 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 	const [seed, setSeed] = useState("");
 	const [reveal, setReveal] = useState(true);
 	const [layout, setLayout] = useState(null);
+	const [copyHeader, setCopyHeader] = useState(
+		() => localStorage.getItem(COPY_HEADER_KEY) || "Bảng {pool}",
+	);
 	const [shown, setShown] = useState(Infinity);
 	const [dirty, setDirty] = useState(false);
 	const [busy, setBusy] = useState(false);
@@ -337,6 +345,13 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 	};
 
 	const teamLabel = (id) => byId.get(Number(id))?.name || `#${id}`;
+
+	/** The result as a sheet (one column per pool) for Excel / Google Sheets. */
+	const copyResult = async () => {
+		localStorage.setItem(COPY_HEADER_KEY, copyHeader);
+		const ok = await copySheet(poolSheet(layout.pools, teamLabel, copyHeader));
+		showMessage(tr({ id: ok ? "draw.copied" : "draw.copyFailed" }), ok ? "success" : "error");
+	};
 	const schoolOf = (id) => byId.get(Number(id))?.group?.name || null;
 	const schoolIdOf = (id) => {
 		const team = byId.get(Number(id));
@@ -543,6 +558,21 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 								</mui.Typography>
 							)}
 							<mui.Box sx={{ flex: 1 }} />
+							<mui.TextField
+								size="small"
+								sx={{ width: 170 }}
+								label={tr({ id: "draw.copyHeader" })}
+								title={tr({ id: "draw.copyHeaderHint" })}
+								value={copyHeader}
+								onChange={(e) => setCopyHeader(e.target.value)}
+							/>
+							<mui.Button
+								variant="outlined"
+								startIcon={<ContentCopyIcon />}
+								disabled={revealing}
+								onClick={copyResult}>
+								{tr({ id: "draw.copy" })}
+							</mui.Button>
 							{hasSaved && dirty && (
 								<mui.Button startIcon={<UndoIcon />} disabled={busy} onClick={revert}>
 									{tr({ id: "draw.revert" })}
