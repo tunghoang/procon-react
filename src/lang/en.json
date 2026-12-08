@@ -125,6 +125,7 @@
   "hexudon.legend.roadJam": "Road (jam)",
   "hexudon.legend.spot": "Spot (brand / stock)",
   "hexudon.legend.region": "Highlighted region (territory)",
+  "hexudon.spotNames": "City names",
   "hexudon.copyId": "Copy game ID",
   "hexudon.copiedId": "Game ID copied",
   "hexudon.replay.button": "Replay",

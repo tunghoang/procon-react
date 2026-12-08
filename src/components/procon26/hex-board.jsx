@@ -1,5 +1,13 @@
 import { useMemo, useState } from "react";
-import { Box, IconButton, Stack, Tooltip, Typography } from "@mui/material";
+import {
+	Box,
+	FormControlLabel,
+	IconButton,
+	Stack,
+	Switch,
+	Tooltip,
+	Typography,
+} from "@mui/material";
 import ZoomInIcon from "@mui/icons-material/ZoomIn";
 import ZoomOutIcon from "@mui/icons-material/ZoomOut";
 import { useIntl } from "react-intl";
@@ -58,6 +66,9 @@ const HexBoard = ({
 }) => {
 	const { formatMessage: tr } = useIntl();
 	const [zoom, setZoom] = useState(1);
+	// City names of the spots (spots[].name on country maps), shown under each
+	// spot unless the viewer turns them off.
+	const [showSpotNames, setShowSpotNames] = useState(true);
 	const radius = baseRadius * zoom;
 	const layout = useMemo(() => hexLayout(radius), [radius]);
 	// No board to draw: a config whose map is withheld until the match opens
@@ -151,10 +162,44 @@ const HexBoard = ({
 					<text x={x} y={y + radius * 0.2} textAnchor="middle" fontSize={radius * 0.62} fill="#795548" fontWeight="bold">
 						{spot.brand}
 					</text>
-					<title>{`Spot: brand ${spot.brand}, stock ${spot.stocks}/day`}</title>
+					<title>{`${spot.name ? `${spot.name} · ` : ""}Spot: brand ${spot.brand}, stock ${spot.stocks}/day`}</title>
 				</g>
 			);
 		});
+
+	const hasSpotNames = (mapConfig.spots || []).some((spot) => spot?.name);
+	// The city name under its spot, with a white halo so it stays readable on
+	// any terrain. Drawn under paths and agents; never takes the pointer.
+	const renderSpotNames = () => {
+		if (!hasSpotNames || !showSpotNames) return null;
+		const fontSize = Math.max(7, radius * 0.72);
+		return (
+			<g pointerEvents="none">
+				{(mapConfig.spots || [])
+					.filter((spot) => spot?.name)
+					.map((spot) => {
+						const { x, y } = centerOf(spot.pos);
+						return (
+							<text
+								key={`spot-name-${spot.pos}`}
+								x={x}
+								y={y + radius * 0.52 + fontSize}
+								textAnchor="middle"
+								fontSize={fontSize}
+								fontWeight="600"
+								fill="#3e2723"
+								stroke="#ffffff"
+								strokeWidth={fontSize * 0.3}
+								strokeLinejoin="round"
+								paintOrder="stroke"
+							>
+								{spot.name}
+							</text>
+						);
+					})}
+			</g>
+		);
+	};
 
 	const renderAgentToken = ({ key, cell, color, label, big = false, offset = 0 }) => {
 		const { x, y } = centerOf(cell);
@@ -377,6 +422,19 @@ const HexBoard = ({
 	return (
 		<Box>
 			<Stack direction="row" spacing={0.5} alignItems="center" justifyContent="flex-end" sx={{ mb: 0.5 }}>
+				{hasSpotNames && (
+					<FormControlLabel
+						sx={{ mr: 1 }}
+						control={
+							<Switch
+								size="small"
+								checked={showSpotNames}
+								onChange={(e) => setShowSpotNames(e.target.checked)}
+							/>
+						}
+						label={<Typography variant="caption">{tr({ id: "hexudon.spotNames" })}</Typography>}
+					/>
+				)}
 				<IconButton
 					aria-label={tr({ id: "hexudon.zoom.out" })}
 					disabled={zoom <= ZOOM_MIN}
@@ -414,6 +472,7 @@ const HexBoard = ({
 					{renderCells()}
 					{renderRegionBorder()}
 					{renderSpots()}
+					{renderSpotNames()}
 					{renderHighlights()}
 					{replayTeams ? renderReplayTrails() : renderPaths()}
 					{replayTeams ? (
