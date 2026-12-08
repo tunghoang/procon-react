@@ -124,6 +124,7 @@
   "hexudon.legend.roadCongested": "Đường (đông đúc)",
   "hexudon.legend.roadJam": "Đường (tắc nghẽn)",
   "hexudon.legend.spot": "Điểm bán (chuỗi / tồn kho)",
+  "hexudon.legend.region": "Vùng tô viền (lãnh thổ)",
   "hexudon.copyId": "Sao chép mã trận",
   "hexudon.copiedId": "Đã sao chép mã trận",
   "hexudon.replay.button": "Xem lại",

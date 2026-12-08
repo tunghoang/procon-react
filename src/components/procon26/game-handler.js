@@ -72,6 +72,46 @@ export const hasBoard = (mapConfig) => !!mapConfig?.map?.cells;
 
 // Flatten the official 2D `map.cells` terrain-code rows to a cell-id array.
 // Returns [] for a withheld/absent board rather than throwing.
+/**
+ * Which two corners of a pointy-top hex bound the edge facing direction `d`
+ * (0=UL, 1=UR, 2=R, 3=LR, 4=LL, 5=L -- the engine's move codes). Corner `i`
+ * is the one hexLayout().corner draws at angle 60*i - 30 degrees (SVG y points
+ * down): 0 upper-right, 1 lower-right, 2 bottom, 3 lower-left, 4 upper-left,
+ * 5 top.
+ */
+export const edgeCorners = (d) => [(d + 4) % 6, (d + 5) % 6];
+
+/**
+ * The outline of the board's highlighted region (display only -- e.g.
+ * Vietnam's territory on a vn_country_map_gen.py board): [{pos, edges}], one
+ * entry per cell with at least one edge facing outside the region or off the
+ * board. Uses `map.highlight_border` when the board carries it, else derives
+ * it from `map.highlight_cells`; null when the board has neither.
+ */
+export const regionBorder = (mapConfig) => {
+	const map = mapConfig?.map;
+	if (!map) return null;
+	if (Array.isArray(map.highlight_border)) {
+		return map.highlight_border
+			.filter((e) => Number.isInteger(e?.pos) && Array.isArray(e.edges))
+			.map((e) => ({ pos: e.pos, edges: e.edges.filter((d) => d >= 0 && d <= 5) }));
+	}
+	if (!Array.isArray(map.highlight_cells)) return null;
+	const { width, height } = map;
+	const region = new Set(map.highlight_cells.map(Number));
+	const border = [];
+	for (const pos of [...region].sort((a, b) => a - b)) {
+		if (!(pos >= 0 && pos < width * height)) continue;
+		const edges = [];
+		for (let d = 0; d < 6; d += 1) {
+			const nb = neighborCell(width, height, pos, d);
+			if (nb === null || !region.has(nb)) edges.push(d);
+		}
+		if (edges.length) border.push({ pos, edges });
+	}
+	return border;
+};
+
 export const flattenCells = (mapConfig) =>
 	hasBoard(mapConfig) ? mapConfig.map.cells.flat() : [];
 
@@ -248,6 +288,10 @@ export const hexLayout = (radius) => {
 			x: col * width + (row % 2 === 0 ? width / 2 : 0) + width,
 			y: row * 1.5 * radius + 2 * radius,
 		}),
+		corner: (cx, cy, i) => {
+			const angle = (Math.PI / 180) * (60 * i - 30);
+			return { x: cx + radius * Math.cos(angle), y: cy + radius * Math.sin(angle) };
+		},
 		corners: (cx, cy) => {
 			const points = [];
 			for (let i = 0; i < 6; i += 1) {

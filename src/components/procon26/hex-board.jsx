@@ -5,8 +5,10 @@ import ZoomOutIcon from "@mui/icons-material/ZoomOut";
 import { useIntl } from "react-intl";
 import {
 	TERRAIN_NAMES,
+	edgeCorners,
 	flattenCells,
 	hexLayout,
+	regionBorder,
 	rowColOf,
 	trafficByPos,
 } from "./game-handler";
@@ -17,6 +19,9 @@ const TERRAIN_FILL = {
 	pond: "#64b5f6",
 };
 const ROAD_FILL = ["#d6d6d6", "#f3c969", "#e57373"]; // smooth / congested / jam
+// Outline of the board's highlighted region (map.highlight_border /
+// highlight_cells, e.g. Vietnam's territory). Display only.
+const REGION_BORDER_COLOR = "#b71c1c";
 const OTHER_TEAM_COLORS = ["#8e24aa", "#ef6c00", "#00838f", "#c2185b", "#5d4037"];
 
 const LEGEND = [
@@ -74,6 +79,7 @@ const HexBoard = ({
 		() => new Set((highlightCells || []).map(Number)),
 		[highlightCells],
 	);
+	const border = useMemo(() => (hasMap ? regionBorder(mapConfig) : null), [hasMap, mapConfig]);
 	const spotsByPos = useMemo(() => {
 		const result = {};
 		for (const spot of mapConfig?.spots || []) result[spot.pos] = spot;
@@ -109,6 +115,32 @@ const HexBoard = ({
 				</polygon>
 			);
 		});
+
+	// One line per outer hex edge of the highlighted region, drawn over the
+	// terrain and under spots/agents; it never takes the pointer.
+	const renderRegionBorder = () =>
+		border?.length ? (
+			<g pointerEvents="none">
+				{border.flatMap(({ pos, edges }) => {
+					const { x, y } = centerOf(pos);
+					return edges.map((d) => {
+						const [a, b] = edgeCorners(d).map((i) => layout.corner(x, y, i));
+						return (
+							<line
+								key={`rb-${pos}-${d}`}
+								x1={a.x}
+								y1={a.y}
+								x2={b.x}
+								y2={b.y}
+								stroke={REGION_BORDER_COLOR}
+								strokeWidth={Math.max(1.6, radius * 0.2)}
+								strokeLinecap="round"
+							/>
+						);
+					});
+				})}
+			</g>
+		) : null;
 
 	const renderSpots = () =>
 		(mapConfig.spots || []).map((spot) => {
@@ -380,6 +412,7 @@ const HexBoard = ({
 				<Box sx={{ width: "fit-content", mx: "auto", display: "flex" }}>
 					<svg width={svgWidth} height={svgHeight}>
 					{renderCells()}
+					{renderRegionBorder()}
 					{renderSpots()}
 					{renderHighlights()}
 					{replayTeams ? renderReplayTrails() : renderPaths()}
@@ -405,6 +438,12 @@ const HexBoard = ({
 						<Typography variant="caption">{tr({ id: labelKey })}</Typography>
 					</Stack>
 				))}
+				{border?.length > 0 && (
+					<Stack direction="row" spacing={0.5} alignItems="center">
+						<Box sx={{ width: 12, height: 12, border: `2px solid ${REGION_BORDER_COLOR}`, borderRadius: "3px" }} />
+						<Typography variant="caption">{tr({ id: "hexudon.legend.region" })}</Typography>
+					</Stack>
+				)}
 				<Stack direction="row" spacing={0.5} alignItems="center">
 					<Box sx={{ width: 12, height: 12, bgcolor: "#fff59d", border: "1px solid #f9a825", borderRadius: "50%" }} />
 					<Typography variant="caption">{tr({ id: "hexudon.legend.spot" })}</Typography>
