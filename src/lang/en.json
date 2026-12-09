@@ -610,5 +610,7 @@
   "draw.nameTemplateHint": "'{pool}' becomes the pool's letter. A pool match that has no question yet is re-rostered from the draw.",
   "draw.createMatches": "Create / update matches",
   "standings.groupFromDraw": "from the draw",
-  "standings.drawNote": "This round has a draw: each pool's table lists exactly its drawn teams, and a question shared by several pools only counts each pool's own teams, ranked among themselves."
+  "standings.drawNote": "This round has a draw: each pool's table lists exactly its drawn teams, and a question shared by several pools only counts each pool's own teams, ranked among themselves.",
+  "hexudon.pre.title": "The match has not started",
+  "hexudon.pre.hint": "The agent-kind window opens at {opens}; the board and the picker appear then. Day 1 starts at {starts}."
 }

@@ -87,6 +87,34 @@ const CountdownChip = ({ endsAt, icon = "⏱", urgent = true }) => {
 };
 
 /**
+ * Before the agent-kind window opens there is nothing to show yet: one big
+ * clock counting down to the opening (re-renders every second on its own,
+ * like CountdownChip).
+ */
+const PreMatchCountdown = ({ opensAt, startsAt }) => {
+	const { formatMessage: tr } = useIntl();
+	const countdown = useCountdown(opensAt);
+	return (
+		<Paper variant="outlined" sx={{ p: { xs: 3, md: 5 }, textAlign: "center" }}>
+			<Typography variant="overline" color="text.secondary" sx={{ letterSpacing: 2 }}>
+				{tr({ id: "hexudon.pre.title" })}
+			</Typography>
+			<Typography
+				variant="h2"
+				sx={{ fontWeight: 700, fontVariantNumeric: "tabular-nums", my: 1 }}>
+				{countdown === null ? "—" : formatCountdown(countdown)}
+			</Typography>
+			<Typography variant="body2" color="text.secondary">
+				{tr(
+					{ id: "hexudon.pre.hint" },
+					{ opens: formatClock(opensAt), starts: formatClock(startsAt) },
+				)}
+			</Typography>
+		</Paper>
+	);
+};
+
+/**
  * The HEXUDON play screen for one game (= one team-manager question).
  *
  * Data sources (matching the real game-service contract):
@@ -519,6 +547,21 @@ const GamePlay = ({ gameId, mapConfigOverride = null }) => {
 			)}
 		</Stack>
 	);
+
+	// Not started yet (the agent-kind window has not opened): only the
+	// countdown, for every role -- no status chip, no picker, no board.
+	if (!isPractice && state.status === "selecting_agents" && selectionNotOpenYet) {
+		const startsAtLocal =
+			questionConfig?.startsAt != null
+				? questionConfig.startsAt - serverOffsetMs() / 1000
+				: selectionEndsAt;
+		return (
+			<Stack spacing={2}>
+				{loadError && <Alert severity="warning">{loadError}</Alert>}
+				<PreMatchCountdown opensAt={selectionOpensAt} startsAt={startsAtLocal} />
+			</Stack>
+		);
+	}
 
 	return (
 		<Stack spacing={2}>
