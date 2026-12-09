@@ -1,7 +1,8 @@
 import * as mui from "@mui/material";
 import { DateTimePicker } from "@mui/x-date-pickers";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
-import { useContext, useEffect, useMemo, useState } from "react";
+import AddIcon from "@mui/icons-material/Add";
+import { Fragment, useContext, useEffect, useMemo, useState } from "react";
 import { useIntl } from "react-intl";
 import { getError, showMessage } from "../api/commons";
 import {
@@ -16,6 +17,7 @@ import { useFetchData } from "../api";
 import Context from "../context";
 import { withZeroSeconds, copyText } from "../utils/commons";
 import { serverNow } from "../utils/server-clock";
+import { bankStock, pickSequence } from "../utils/bank-sequence";
 
 /**
  * Question-bank dialogs (SUPERADMIN): generate a batch, import JSON, preview a
@@ -96,6 +98,79 @@ const DifficultySelect = ({ value, onChange, allowAny = false, label }) => {
 				</mui.MenuItem>
 			))}
 		</mui.TextField>
+	);
+};
+
+/* ------------------------------------------------------------------------- */
+
+const SEQUENCE_KEY = "hexudon.bank.sequence";
+const DEFAULT_SEQUENCE = ["easy", "easy", "medium", "hard"];
+const loadSequence = () => {
+	try {
+		const v = JSON.parse(localStorage.getItem(SEQUENCE_KEY) || "null");
+		return Array.isArray(v) && v.every((d) => d === "" || DIFFICULTIES.includes(d)) ? v : DEFAULT_SEQUENCE;
+	} catch {
+		return DEFAULT_SEQUENCE;
+	}
+};
+const TAG_COLOR = { easy: "success", medium: "info", hard: "warning", very_hard: "error" };
+const CYCLE = [...DIFFICULTIES, ""];
+
+/**
+ * The difficulty sequence of "auto" mode: one tag per question, in order
+ * (Dễ -> Dễ -> Trung bình -> Khó...). Click a tag to change its difficulty,
+ * x to drop it, the buttons append one. No limit on the length.
+ */
+const SequenceEditor = ({ tags, onChange, stock }) => {
+	const { formatMessage: tr } = useIntl();
+	const label = (d) => (d ? tr({ id: `questions.difficulty.${d}` }) : tr({ id: "bank.anyDifficulty" }));
+	return (
+		<mui.Stack spacing={1}>
+			<mui.Typography variant="body2" color="text.secondary">
+				{tr({ id: "bank.sequence" })}
+			</mui.Typography>
+			<mui.Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" alignItems="center">
+				{tags.map((d, i) => (
+					<Fragment key={i}>
+						{i > 0 && <mui.Typography color="text.disabled">→</mui.Typography>}
+						<mui.Chip
+							size="small"
+							color={TAG_COLOR[d] || "default"}
+							label={`${i + 1}. ${label(d)}`}
+							onClick={() => onChange(tags.map((x, j) => (j === i ? CYCLE[(CYCLE.indexOf(x) + 1) % CYCLE.length] : x)))}
+							onDelete={() => onChange(tags.filter((_, j) => j !== i))}
+						/>
+					</Fragment>
+				))}
+				{!tags.length && (
+					<mui.Typography variant="caption" color="error">
+						{tr({ id: "bank.sequenceEmpty" })}
+					</mui.Typography>
+				)}
+			</mui.Stack>
+			<mui.Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
+				{CYCLE.map((d) => (
+					<mui.Button
+						key={d || "any"}
+						size="small"
+						variant="outlined"
+						color={TAG_COLOR[d] || "inherit"}
+						startIcon={<AddIcon />}
+						onClick={() => onChange([...tags, d])}>
+						{label(d)}
+					</mui.Button>
+				))}
+				{tags.length > 0 && (
+					<mui.Button size="small" color="secondary" onClick={() => onChange([])}>
+						{tr({ id: "bank.sequenceClear" })}
+					</mui.Button>
+				)}
+			</mui.Stack>
+			<mui.Typography variant="caption" color="text.secondary">
+				{tr({ id: "bank.sequenceStock" })}:{" "}
+				{DIFFICULTIES.map((d) => `${label(d)} ${stock[d]?.unused || 0}/${stock[d]?.total || 0}`).join(" · ")}
+			</mui.Typography>
+		</mui.Stack>
 	);
 };
 
@@ -398,8 +473,16 @@ export const CreateFromBankDialog = ({ open, close, onDone }) => {
 	const [matchIds, setMatchIds] = useState([]);
 	const [sameBoards, setSameBoards] = useState(true);
 	const [mode, setMode] = useState("auto"); // "auto" | "pick"
-	const [difficulty, setDifficulty] = useState("medium");
-	const [count, setCount] = useState(4);
+	const [difficulty, setDifficulty] = useState("");
+	const [tags, setTags] = useState(loadSequence);
+	const updateTags = (next) => {
+		setTags(next);
+		try {
+			localStorage.setItem(SEQUENCE_KEY, JSON.stringify(next));
+		} catch {
+			/* not remembered */
+		}
+	};
 	const [picked, setPicked] = useState([]);
 	const [bank, setBank] = useState([]);
 	const [namePrefix, setNamePrefix] = useState("");
@@ -440,8 +523,8 @@ export const CreateFromBankDialog = ({ open, close, onDone }) => {
 		() => bank.filter((row) => !difficulty || row.difficulty === difficulty),
 		[bank, difficulty],
 	);
-	const unusedCount = available.filter((row) => !row.used_count).length;
-	const howMany = mode === "pick" ? picked.length : Number(count) || 0;
+	const howMany = mode === "pick" ? picked.length : tags.length;
+	const stock = useMemo(() => bankStock(bank), [bank]);
 	const previewNames = Array.from(
 		{ length: Math.min(howMany, 4) },
 		(_, i) => `${prefixFor(match)}${Number(nameStart) + i}`,
@@ -452,6 +535,36 @@ export const CreateFromBankDialog = ({ open, close, onDone }) => {
 		const startsAtSec = at ? Math.floor(at.getTime() / 1000) : NaN;
 		if (!selectedMatches.length) return setError(tr({ id: "questions.selectMatchFirst" }));
 		if (!Number.isFinite(startsAtSec)) return setError("invalid start time");
+		// The boards for each selected match, decided up front: "pick" = the
+		// picked boards everywhere; "auto" = the difficulty sequence, the same
+		// boards for every match, or fresh boards per match when not shared.
+		const plan = [];
+		const label = (d) => (d ? tr({ id: `questions.difficulty.${d}` }) : tr({ id: "bank.anyDifficulty" }));
+		if (mode === "pick") {
+			for (const m of selectedMatches) plan.push(picked.map((row) => row.id));
+		} else {
+			const taken = new Set();
+			for (const [k, m] of selectedMatches.entries()) {
+				if (sameBoards && k > 0) {
+					plan.push(plan[0]);
+					continue;
+				}
+				const seq = pickSequence(bank.filter((row) => !taken.has(row.id)), tags);
+				if (seq.missing.length) {
+					return setError(
+						tr(
+							{ id: "bank.sequenceMissing" },
+							{
+								match: m.name,
+								list: seq.missing.map((x) => `${x.index + 1}. ${label(x.difficulty)}`).join(", "),
+							},
+						),
+					);
+				}
+				seq.ids.forEach((id) => taken.add(id));
+				plan.push(seq.ids);
+			}
+		}
 		setBusy(true);
 		setError(null);
 		const common = {
@@ -462,19 +575,14 @@ export const CreateFromBankDialog = ({ open, close, onDone }) => {
 			...(weight === "" ? {} : { weight: Number(weight) }),
 		};
 		const per = []; // [{match, out} | {match, error}]
-		let boards = mode === "pick" ? picked.map((row) => row.id) : null;
-		for (const m of selectedMatches) {
+		for (const [k, m] of selectedMatches.entries()) {
 			try {
 				const out = await apiQuestionsFromBank({
 					match_id: m.id,
-					...(boards
-						? { bank_ids: boards }
-						: { difficulty: difficulty || undefined, count: Number(count) }),
+					bank_ids: plan[k],
 					name_prefix: prefixFor(m),
 					...common,
 				});
-				// The first match picked the boards: the rest reuse them.
-				if (sameBoards && !boards) boards = (out.schedule || []).map((row) => row.bank_id);
 				per.push({ match: m, out });
 			} catch (e) {
 				per.push({ match: m, error: getError(e) });
@@ -561,22 +669,14 @@ export const CreateFromBankDialog = ({ open, close, onDone }) => {
 						<mui.ToggleButton value="pick">{tr({ id: "bank.modePick" })}</mui.ToggleButton>
 					</mui.ToggleButtonGroup>
 
+					{mode === "auto" ? (
+						<SequenceEditor tags={tags} onChange={updateTags} stock={stock} />
+					) : (
 					<mui.Stack direction="row" spacing={2} alignItems="flex-start">
 						<mui.Box sx={{ width: 220 }}>
 							<DifficultySelect value={difficulty} onChange={setDifficulty} allowAny />
 						</mui.Box>
-						{mode === "auto" ? (
-							<mui.TextField
-								size="small"
-								type="number"
-								label={tr({ id: "bank.count" })}
-								value={count}
-								onChange={(e) => setCount(e.target.value)}
-								inputProps={{ min: 1, max: 50 }}
-								helperText={tr({ id: "bank.available" }, { total: available.length, unused: unusedCount })}
-								sx={{ width: 200 }}
-							/>
-						) : (
+						{(
 							<mui.Autocomplete
 								multiple
 								fullWidth
@@ -597,6 +697,7 @@ export const CreateFromBankDialog = ({ open, close, onDone }) => {
 							/>
 						)}
 					</mui.Stack>
+					)}
 
 					<mui.Stack direction="row" spacing={2}>
 						<mui.TextField

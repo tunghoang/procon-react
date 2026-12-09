@@ -616,5 +616,10 @@
   "bank.matches": "Trận đấu (đã chọn {n})",
   "bank.sameBoards": "Cùng bộ đề cho mọi trận (trận đầu chọn đề, các trận sau dùng đúng các đề đó)",
   "bank.poolToken": "'{pool}' = tên bảng của trận",
-  "bank.matchNoTeams": "Trận chưa có đội: {names}"
+  "bank.matchNoTeams": "Trận chưa có đội: {names}",
+  "bank.sequence": "Thứ tự đề: mỗi nhãn là một câu, theo đúng thứ tự (bấm vào nhãn để đổi độ khó, × để xoá)",
+  "bank.sequenceEmpty": "Chưa có câu nào — thêm nhãn bên dưới",
+  "bank.sequenceClear": "Xoá hết",
+  "bank.sequenceStock": "Còn trong ngân hàng (chưa dùng/tổng)",
+  "bank.sequenceMissing": "Không đủ đề cho {match}: {list}"
 }

@@ -616,5 +616,10 @@
   "bank.matches": "Matches ({n} selected)",
   "bank.sameBoards": "Same boards for every match (the first match picks, the others reuse them)",
   "bank.poolToken": "'{pool}' = the match''s pool",
-  "bank.matchNoTeams": "Match without teams: {names}"
+  "bank.matchNoTeams": "Match without teams: {names}",
+  "bank.sequence": "Board order: one tag per question, in order (click a tag to change its difficulty, x to remove)",
+  "bank.sequenceEmpty": "No question yet: add tags below",
+  "bank.sequenceClear": "Clear",
+  "bank.sequenceStock": "In the bank (unused/total)",
+  "bank.sequenceMissing": "Not enough boards for {match}: {list}"
 }
