@@ -25,6 +25,9 @@ const BulkAddTeamsToRoundDialog = ({
 	close,
 	roundName,
 	matches = [],
+	// Team ids on the round's roster (added without a match). A team is in the
+	// round when it is on the roster OR in one of the round's matches.
+	roster = [],
 	loading = false,
 	handleAdd,
 	handleRemove,
@@ -39,15 +42,21 @@ const BulkAddTeamsToRoundDialog = ({
 	const [selectedTeamsToAdd, setSelectedTeamsToAdd] = useState([]);
 	const [selectedTeamsToRemove, setSelectedTeamsToRemove] = useState([]);
 
-	// Get all unique teams already in at least one match
-	const teamsInAnyMatch = allTeams.filter((team) => {
-		return matches.some((match) => match.teams?.some((t) => t.id === team.id));
-	});
+	const rosterIds = new Set(roster.map(Number));
+	const hasMatches = matches.length > 0;
+	const matchCountOf = (team) =>
+		matches.filter((m) => m.teams?.some((t) => t.id === team.id)).length;
 
-	// Filter out teams that are already in ALL matches
-	const teamsInAllMatches = allTeams.filter((team) => {
-		return matches.every((match) => match.teams?.some((t) => t.id === team.id));
-	});
+	// In the round: on its roster or in at least one of its matches.
+	const teamsInAnyMatch = allTeams.filter(
+		(team) => rosterIds.has(Number(team.id)) || matchCountOf(team) > 0,
+	);
+
+	// Nothing left to add for these: in EVERY match (a round with matches), or
+	// on the roster (a round without any).
+	const teamsInAllMatches = allTeams.filter((team) =>
+		hasMatches ? matchCountOf(team) === matches.length : rosterIds.has(Number(team.id)),
+	);
 
 	// Same two rules as the per-match dialog: a group match only takes that
 	// group's members, and STAFF accounts can never be rostered (the backend
@@ -101,15 +110,15 @@ const BulkAddTeamsToRoundDialog = ({
 						{/* Info about matches */}
 						<Box>
 							<Typography variant="body2" color="text.secondary">
-								{/* The ONLY rich-text message in the app: `roundTeams.intro`
+								{/* The only rich-text messages in the app: `roundTeams.intro` / `.introRoster`
 								    carries a <b> tag, so it must be formatted by a
 								    component's own `useIntl()` (which can build React
 								    elements) and never by the standalone `t()` helper in
 								    src/i18n.js -- that one returns a plain string. */}
 								{tr(
-									{ id: "roundTeams.intro" },
+									{ id: hasMatches ? "roundTeams.intro" : "roundTeams.introRoster" },
 									{
-										count: matches.length,
+										count: hasMatches ? matches.length : teamsInAnyMatch.length,
 										b: (chunks) => <strong key="n">{chunks}</strong>,
 									},
 								)}
@@ -146,7 +155,7 @@ const BulkAddTeamsToRoundDialog = ({
 								alignItems="center"
 								sx={{ mb: 1 }}>
 								<Typography variant="subtitle2" color="primary">
-									➕ {tr({ id: "roundTeams.addToAll" })}
+									➕ {tr({ id: hasMatches ? "roundTeams.addToAll" : "roundTeams.addToRound" })}
 								</Typography>
 								<Stack direction="row" spacing={1}>
 									{selectedTeamsToAdd.length < availableTeams.length &&
@@ -236,7 +245,7 @@ const BulkAddTeamsToRoundDialog = ({
 										alignItems="center"
 										sx={{ mb: 1 }}>
 										<Typography variant="subtitle2" color="error">
-											➖ {tr({ id: "roundTeams.removeFromAll" })}
+											➖ {tr({ id: hasMatches ? "roundTeams.removeFromAll" : "roundTeams.removeFromRound" })}
 										</Typography>
 										<Stack direction="row" spacing={1}>
 											{selectedTeamsToRemove.length <
@@ -293,11 +302,13 @@ const BulkAddTeamsToRoundDialog = ({
 															color={
 																isInAll ? "success.main" : "text.secondary"
 															}>
-															{tr(
-																{ id: "roundTeams.inMatches" },
-																{ count: matchCount, total: matches.length },
-															)}
-															{isInAll && " ✓"}
+															{hasMatches
+																? tr(
+																		{ id: "roundTeams.inMatches" },
+																		{ count: matchCount, total: matches.length },
+																  )
+																: tr({ id: "roundTeams.onRoster" })}
+															{hasMatches && isInAll && " ✓"}
 														</Typography>
 													</Box>
 												</Box>

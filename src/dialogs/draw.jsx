@@ -79,8 +79,10 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 	});
 	const players = useMemo(() => (allTeams || []).filter(isPlayerAccount), [allTeams]);
 	const byId = useMemo(() => new Map(players.map((t) => [Number(t.id), t])), [players]);
+	// In the round: on its roster (added without a match) or in one of its
+	// matches -- `in_round` from GET /team?round_id (older servers: matches only).
 	const inRound = useMemo(
-		() => players.filter((t) => (t.Matches || []).length > 0),
+		() => players.filter((t) => t.in_round || (t.Matches || []).length > 0),
 		[players],
 	);
 

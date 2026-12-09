@@ -14,7 +14,8 @@ import viVN from "./lang/vi.json";
  *
  * `t()` returns a STRING, so it must not be used for a rich-text message (one
  * carrying markup tags, which formats to React elements). `roundTeams.intro`
- * is currently the only such key and is formatted by its component's own
+ * and `roundTeams.introRoster`
+ * are currently the only such keys and are formatted by their component's own
  * `useIntl()`.
  */
 export const messagesFor = (locale) => (locale === "en-US" ? enUS : viVN);

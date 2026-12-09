@@ -11,6 +11,7 @@ import { DashboardNavbar } from "../components/dashboard-navbar";
 import { useIntl } from "react-intl";
 import { useApi, useFetchData } from "../api";
 import { apiBulkAddTeams, apiBulkRemoveTeams } from "../api/match";
+import { apiAddRoundTeams, apiGetRoundTeams, apiRemoveRoundTeams } from "../api/round-teams";
 import { api, getError, showMessage } from "../api/commons";
 import { SERVICE_API } from "../config/env";
 import { useNavigate, useParams } from "@tanstack/react-router";
@@ -32,6 +33,8 @@ const Rounds = () => {
 	const [selectedRound, setSelectedRound] = useState(null);
 	const [roundMatches, setRoundMatches] = useState([]);
 	const [loadingMatches, setLoadingMatches] = useState(false);
+	// The round's roster (team ids added without a match), for the dialog.
+	const [roundRoster, setRoundRoster] = useState([]);
 	// The round whose draw dialog is open ("bốc thăm chia bảng"), or null.
 	const [drawRound, setDrawRound] = useState(null);
 	const { updateContext, team } = useContext(Context);
@@ -72,11 +75,12 @@ const Rounds = () => {
 		setLoadingMatches(true);
 		let matches = null;
 		try {
-			const response = await api.get(
-				`${SERVICE_API}/match`,
-				{ params: { eq_round_id: round.id } }
-			);
+			const [response, roster] = await Promise.all([
+				api.get(`${SERVICE_API}/match`, { params: { eq_round_id: round.id } }),
+				apiGetRoundTeams(round.id),
+			]);
 			matches = response.data || [];
+			setRoundRoster(roster?.roster || []);
 		} catch (error) {
 			// A silent console.error left the dialog open and claiming the round
 			// had no matches, which reads as "nothing to roster" rather than
@@ -102,15 +106,16 @@ const Rounds = () => {
 		setShowTeamsDialog(true);
 	};
 
-	/** Re-read the round's matches so the dialog shows the new rosters. */
+	/** Re-read the round's matches and roster so the dialog shows them. */
 	const reloadRoundMatches = async () => {
 		if (!selectedRound?.id) return;
 		try {
-			const response = await api.get(
-				`${SERVICE_API}/match`,
-				{ params: { eq_round_id: selectedRound.id } }
-			);
+			const [response, roster] = await Promise.all([
+				api.get(`${SERVICE_API}/match`, { params: { eq_round_id: selectedRound.id } }),
+				apiGetRoundTeams(selectedRound.id),
+			]);
 			setRoundMatches(response.data || []);
+			setRoundRoster(roster?.roster || []);
 		} catch (error) {
 			showMessage(getError(error), "error", 6000);
 		}
@@ -120,19 +125,37 @@ const Rounds = () => {
 	// any staff accounts the backend skipped), so these only have to refresh --
 	// and say so when the refresh itself fails, instead of a console.error
 	// nobody sees.
+	// Teams join the round's roster first (no match needed), then every match
+	// of the round if it has any.
 	const handleBulkAddTeams = async (teams) => {
-		if (!roundMatches.length || !teams.length) return;
-		const matchIds = roundMatches.map((m) => m.id);
+		if (!selectedRound?.id || !teams.length) return;
 		const teamIds = teams.map((t) => t.id);
-		await apiBulkAddTeams(matchIds, teamIds);
+		try {
+			await apiAddRoundTeams(selectedRound.id, teamIds);
+			if (!roundMatches.length) {
+				showMessage(tr({ id: "roundTeams.addedToRoster" }, { count: teamIds.length }), "success");
+			}
+		} catch (error) {
+			showMessage(getError(error), "error", 6000);
+			return;
+		}
+		if (roundMatches.length) await apiBulkAddTeams(roundMatches.map((m) => m.id), teamIds);
 		await reloadRoundMatches();
 	};
 
 	const handleBulkRemoveTeams = async (teams) => {
-		if (!roundMatches.length || !teams.length) return;
-		const matchIds = roundMatches.map((m) => m.id);
+		if (!selectedRound?.id || !teams.length) return;
 		const teamIds = teams.map((t) => t.id);
-		await apiBulkRemoveTeams(matchIds, teamIds);
+		try {
+			await apiRemoveRoundTeams(selectedRound.id, teamIds);
+			if (!roundMatches.length) {
+				showMessage(tr({ id: "roundTeams.removedFromRoster" }, { count: teamIds.length }), "success");
+			}
+		} catch (error) {
+			showMessage(getError(error), "error", 6000);
+			return;
+		}
+		if (roundMatches.length) await apiBulkRemoveTeams(roundMatches.map((m) => m.id), teamIds);
 		await reloadRoundMatches();
 	};
 
@@ -244,6 +267,7 @@ const Rounds = () => {
 				close={() => setShowTeamsDialog(false)}
 				roundName={selectedRound?.name}
 				matches={roundMatches}
+				roster={roundRoster}
 				loading={loadingMatches}
 				// Every match in the round shares this group (a mixed round never
 				// opens the dialog), so the candidate list can be narrowed to it.
