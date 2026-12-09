@@ -270,12 +270,21 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 		}
 	};
 
+	// A round of the tournament by position: its own name ("Vòng bảng (V1)"),
+	// or "Vòng thứ N" when it does not exist yet.
+	const roundLabel = (pos) => {
+		const name = tourRounds[pos - 1]?.name;
+		return name ? `${name} (V${pos})` : tr({ id: "draw.advance.roundN" }, { n: pos });
+	};
 	const problemText = (x) =>
-		tr({ id: `draw.advance.problem.${x.code}` }, { round: x.round, pool: x.pool, rank: x.rank, team: x.team });
+		tr(
+			{ id: `draw.advance.problem.${x.code}` },
+			{ round: roundLabel(x.round), pool: x.pool, rank: x.rank, team: x.team },
+		);
 	const warningText = (x) =>
 		tr(
 			{ id: `draw.advance.warn.${x.code}` },
-			{ round: x.round, pool: x.pool, rank: x.rank, teams: (x.teams || []).join(" / ") },
+			{ round: roundLabel(x.round), pool: x.pool, rank: x.rank, teams: (x.teams || []).join(" / ") },
 		);
 
 	/**
@@ -695,7 +704,7 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 								</mui.Button>
 							}>
 							<strong>
-								{tr({ id: "draw.advance.title" }, { label: step.label, n: position })}
+								{tr({ id: "draw.advance.title" }, { label: round?.name || step.label, n: position })}
 							</strong>
 							{describeStep(step).map((d) => (
 								<div key={d.pool}>
@@ -703,6 +712,10 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 								</div>
 							))}
 							<mui.Typography variant="caption" component="div">
+								{sourceRounds(step)
+									.map((pos) => `V${pos} = ${tourRounds[pos - 1]?.name || tr({ id: "draw.advance.roundN" }, { n: pos })}`)
+									.join(" · ")}
+								{". "}
 								{tr({ id: "draw.advance.hint" })}
 							</mui.Typography>
 						</mui.Alert>
