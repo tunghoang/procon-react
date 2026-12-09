@@ -28,7 +28,7 @@ Những điều cần làm và cần biết trước khi thi. Gặp sự cố, b
 
 Hệ thống dùng **chứng chỉ tự ký**, nên trình duyệt sẽ cảnh báo "Kết nối không riêng tư". Bấm **Nâng cao → Tiếp tục truy cập** là vào được.
 
-Muốn hết cảnh báo (không bắt buộc): tải [procon26-ca.crt](http://procon26.vku.edu/procon26-ca.crt), rồi cài như sau.
+Muốn hết cảnh báo (không bắt buộc): tải [procon26-ca.crt](/procon26-ca.crt), rồi cài như sau.
 
 - **Windows** (chạy với quyền Administrator):
 

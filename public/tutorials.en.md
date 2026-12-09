@@ -28,7 +28,7 @@ What to do and know before the contest. If anything goes wrong, tell the organis
 
 The system uses a **self-signed certificate**, so browsers warn "Your connection is not private". Click **Advanced → Proceed** to continue.
 
-To remove the warning (optional): download [procon26-ca.crt](http://procon26.vku.edu/procon26-ca.crt), then install it as follows.
+To remove the warning (optional): download [procon26-ca.crt](/procon26-ca.crt), then install it as follows.
 
 - **Windows** (run as Administrator):
 
