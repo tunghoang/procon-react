@@ -699,6 +699,7 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 									color="inherit"
 									variant="outlined"
 									disabled={busy || revealing}
+									sx={{ whiteSpace: "nowrap" }}
 									onClick={advance}>
 									{tr({ id: "draw.advance.button" })}
 								</mui.Button>
