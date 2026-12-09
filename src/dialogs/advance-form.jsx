@@ -77,6 +77,7 @@ const AdvanceForm = ({ rules, onChange, position, tourRounds, srcPools, disabled
 									</mui.TextField>
 									<mui.ToggleButtonGroup
 										size="small"
+										color="primary"
 										value={r.pools}
 										disabled={disabled}
 										onChange={(e, v) => {
@@ -85,7 +86,10 @@ const AdvanceForm = ({ rules, onChange, position, tourRounds, srcPools, disabled
 										}}
 										aria-label={tr({ id: "draw.form.pools" })}>
 										{poolsOf(Number(r.round)).map((l) => (
-											<mui.ToggleButton key={l} value={l} sx={{ px: 1.5, py: 0.5 }}>
+											<mui.ToggleButton
+												key={l}
+												value={l}
+												sx={{ px: 1.5, py: 0.5, "&.Mui-selected": { fontWeight: 700 } }}>
 												{l}
 											</mui.ToggleButton>
 										))}
