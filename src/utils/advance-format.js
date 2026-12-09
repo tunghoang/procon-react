@@ -20,29 +20,105 @@
 const slots = (round, pools, ranks) =>
 	ranks.flatMap((rank) => pools.map((pool) => ({ round, pool, rank })));
 
+const range = (from, to) => {
+	const out = [];
+	for (let r = from; r <= to; r += 1) out.push(r);
+	return out;
+};
+
+/*
+ * The editable form of a step ("dynamic form" in the draw dialog): per new pool,
+ * a list of sources {round, pools, from, to} = "ranks from..to of these pools of
+ * that round". Slots are rank-major within a source (all 3rds, then all 4ths).
+ */
+
+/** One source row -> its slots. */
+export const ruleSlots = (rule) =>
+	slots(Number(rule.round), rule.pools || [], range(Number(rule.from), Number(rule.to)));
+
+/** [{pool, rules}] -> a step {label, pools: [{pool, slots}]}. */
+export const stepFromRules = (label, poolRules) => ({
+	label,
+	pools: (poolRules || []).map((p) => ({ pool: p.pool, slots: (p.rules || []).flatMap(ruleSlots) })),
+});
+
+/** The organiser's sheet as editable rows, by round position. */
+const NATIONAL_RULES = {
+	2: {
+		label: "Vòng vớt",
+		pools: [
+			{ pool: "A", rules: [{ round: 1, pools: ["A", "C", "E"], from: 3, to: 4 }] },
+			{ pool: "B", rules: [{ round: 1, pools: ["B", "D", "F"], from: 3, to: 4 }] },
+		],
+	},
+	3: {
+		label: "Vòng 2",
+		pools: [
+			{ pool: "A", rules: [{ round: 1, pools: ["A", "C", "E"], from: 1, to: 2 }, { round: 2, pools: ["A"], from: 1, to: 2 }] },
+			{ pool: "B", rules: [{ round: 1, pools: ["B", "D", "F"], from: 1, to: 2 }, { round: 2, pools: ["B"], from: 1, to: 2 }] },
+		],
+	},
+	4: {
+		label: "Chung kết",
+		pools: [{ pool: "A", rules: [{ round: 3, pools: ["A", "B"], from: 1, to: 4 }] }],
+	},
+};
+
 export const NATIONAL_FORMAT = Object.freeze({
 	id: "procon26-national",
-	steps: {
-		2: {
-			label: "Vòng vớt",
-			pools: [
-				{ pool: "A", slots: slots(1, ["A", "C", "E"], [3, 4]) },
-				{ pool: "B", slots: slots(1, ["B", "D", "F"], [3, 4]) },
-			],
-		},
-		3: {
-			label: "Vòng 2",
-			pools: [
-				{ pool: "A", slots: [...slots(1, ["A", "C", "E"], [1, 2]), ...slots(2, ["A"], [1, 2])] },
-				{ pool: "B", slots: [...slots(1, ["B", "D", "F"], [1, 2]), ...slots(2, ["B"], [1, 2])] },
-			],
-		},
-		4: {
-			label: "Chung kết",
-			pools: [{ pool: "A", slots: slots(3, ["A", "B"], [1, 2, 3, 4]) }],
-		},
-	},
+	steps: Object.fromEntries(
+		Object.entries(NATIONAL_RULES).map(([pos, st]) => [pos, stepFromRules(st.label, st.pools)]),
+	),
 });
+
+/**
+ * The rows the form starts from for the round at `position`: the organiser's
+ * sheet when it has that step, else one empty-ish pool reading the previous
+ * round (ranks 1-2 of its pool A). null for the first round (it is drawn).
+ */
+export const defaultRules = (position) => {
+	if (!(position > 1)) return null;
+	const st = NATIONAL_RULES[position];
+	if (st) return JSON.parse(JSON.stringify(st.pools));
+	return [{ pool: "A", rules: [{ round: position - 1, pools: ["A"], from: 1, to: 2 }] }];
+};
+
+/** Is `poolRules` exactly the organiser's sheet for `position`? */
+export const isDefaultRules = (position, poolRules) =>
+	JSON.stringify(defaultRules(position)) === JSON.stringify(poolRules);
+
+/** The next free pool letter (A, B, ... Z, then A2...). */
+export const nextPoolLabel = (poolRules) => {
+	const used = new Set((poolRules || []).map((p) => String(p.pool).toUpperCase()));
+	for (let i = 0; i < 26; i += 1) {
+		const l = String.fromCharCode(65 + i);
+		if (!used.has(l)) return l;
+	}
+	return `P${used.size + 1}`;
+};
+
+/**
+ * Form errors before anything is fetched: [{code, pool, row?}] with code
+ * "noPools" (no pool at all), "empty" (a pool with no source), "round" (source
+ * round not before this one), "pools" (no pool ticked), "ranks" (from/to not
+ * 1 <= from <= to).
+ */
+export const validateRules = (poolRules, position) => {
+	const errors = [];
+	if (!(poolRules || []).length) errors.push({ code: "noPools" });
+	for (const p of poolRules || []) {
+		if (!(p.rules || []).length) errors.push({ code: "empty", pool: p.pool });
+		(p.rules || []).forEach((r, i) => {
+			const round = Number(r.round);
+			const from = Number(r.from);
+			const to = Number(r.to);
+			if (!(Number.isInteger(round) && round >= 1 && round < position)) errors.push({ code: "round", pool: p.pool, row: i + 1 });
+			if (!(r.pools || []).length) errors.push({ code: "pools", pool: p.pool, row: i + 1 });
+			if (!(Number.isInteger(from) && Number.isInteger(to) && from >= 1 && to >= from)) errors.push({ code: "ranks", pool: p.pool, row: i + 1 });
+		});
+	}
+	return errors;
+};
 
 /** The step of `format` for the round at `position` (1-based), or null. */
 export const formatStep = (format, position) => format?.steps?.[position] || null;

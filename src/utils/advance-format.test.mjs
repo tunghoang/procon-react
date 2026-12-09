@@ -81,3 +81,35 @@ assert.deepEqual(describeStep(formatStep(NATIONAL_FORMAT, 2))[0], {
 });
 
 console.log("advance-format.test.mjs: OK");
+
+// Dynamic form: rows -> slots, defaults, validation.
+{
+	const m = await import("./advance-format.js");
+	assert.deepEqual(m.ruleSlots({ round: 1, pools: ["A", "C"], from: 3, to: 4 }), [
+		{ round: 1, pool: "A", rank: 3 }, { round: 1, pool: "C", rank: 3 },
+		{ round: 1, pool: "A", rank: 4 }, { round: 1, pool: "C", rank: 4 },
+	]);
+	// The sheet built from rows is unchanged.
+	assert.equal(m.NATIONAL_FORMAT.steps[3].pools[0].slots.length, 8);
+	assert.deepEqual(m.stepFromRules("Vòng vớt", m.defaultRules(2)), m.NATIONAL_FORMAT.steps[2]);
+	assert.equal(m.defaultRules(1), null);
+	assert.deepEqual(m.defaultRules(5), [{ pool: "A", rules: [{ round: 4, pools: ["A"], from: 1, to: 2 }] }]);
+	assert.ok(m.isDefaultRules(4, m.defaultRules(4)));
+	const edited = m.defaultRules(4);
+	edited[0].rules[0].to = 3;
+	assert.ok(!m.isDefaultRules(4, edited));
+	assert.equal(m.stepFromRules("CK", edited).pools[0].slots.length, 6);
+	assert.equal(m.nextPoolLabel([{ pool: "A" }, { pool: "C" }]), "B");
+	assert.deepEqual(m.validateRules(m.defaultRules(3), 3), []);
+	assert.deepEqual(m.validateRules([], 3), [{ code: "noPools" }]);
+	assert.deepEqual(
+		m.validateRules([{ pool: "A", rules: [{ round: 3, pools: [], from: 2, to: 1 }] }, { pool: "B", rules: [] }], 3),
+		[
+			{ code: "round", pool: "A", row: 1 },
+			{ code: "pools", pool: "A", row: 1 },
+			{ code: "ranks", pool: "A", row: 1 },
+			{ code: "empty", pool: "B" },
+		],
+	);
+	console.log("advance-format dynamic form: ok");
+}
