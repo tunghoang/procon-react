@@ -20,7 +20,11 @@
  * after a pool lists exactly that pool's teams -- also before anything has been
  * played -- and a question shared by several pools (one match holding every
  * team, questions named 1.A.x / 1.B.x) only counts the pool's own teams, with
- * positions re-numbered among them. Without a draw nothing changes.
+ * positions re-numbered among them. A question with NO group of its own (rule 3:
+ * not created for a pool, name not `<round>.<group>.<match>`) whose teams were
+ * drawn counts for EVERY pool it holds teams of, the same way -- one shared
+ * match for the whole draw then still fills the pool tables; only teams outside
+ * every pool stay under the match's own name. Without a draw nothing changes.
  *
  * Input is the team-manager's `/round/:id/hexudon-summary` response. Positions
  * are the backend's (numbered among the teams that actually competed, absentees
@@ -175,7 +179,28 @@ export const buildGroupStandings = (data, config = DEFAULT_CONFIG) => {
 	};
 	// Every pool gets a table straight after the draw, before any question.
 	for (const label of pools.keys()) groupFor(label, false, "pool");
-	for (const q of tagged) {
+	for (let q of tagged) {
+		// An ungrouped question over drawn teams: one entry per pool it touches.
+		if (pools.size && q.source === "match") {
+			const ids = new Set((q.rows || []).map((row) => String(row.team_id)));
+			let touched = false;
+			for (const [label, poolIds] of pools) {
+				if (![...poolIds].some((id) => ids.has(id))) continue;
+				touched = true;
+				groupFor(label, false, "pool").questions.push({
+					...q,
+					group: label,
+					rows: rowsWithinPool(q.rows, poolIds),
+				});
+			}
+			if (touched) {
+				const outside = (q.rows || []).filter(
+					(row) => ![...pools.values()].some((poolIds) => poolIds.has(String(row.team_id))),
+				);
+				if (!outside.length) continue;
+				q = { ...q, rows: outside };
+			}
+		}
 		const g = groupFor(q.group, q.fromName, q.source);
 		if (g.fromDraw) {
 			// Only the pool's own teams count, positions among them.

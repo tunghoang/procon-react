@@ -239,3 +239,35 @@ assert.strictEqual(coefFor([1, 0], 2), 0, "explicit 0 is honoured");
 }
 
 console.log("group-standings: all assertions passed");
+
+// A draw + ONE shared match whose questions are not named <round>.<group>.<match>:
+// each question counts for every pool, positions re-numbered inside the pool.
+{
+	const { buildGroupStandings: build } = await import("./group-standings.js");
+	const row = (id, position) => ({ team_id: id, position, competed: true });
+	const data = {
+		teams: [1, 2, 3, 4, 5].map((id) => ({ team_id: id, team_name: `T${id}` })),
+		pools: [
+			{ pool: "A", team_ids: [1, 3] },
+			{ pool: "B", team_ids: [2, 4] },
+		],
+		matches: [
+			{ question_id: "q1", question_name: "1", question_order: 1, match_id: 9, match_name: "New Match",
+				rows: [row(4, 1), row(1, 2), row(2, 3), row(3, 4), row(5, 5)] },
+			{ question_id: "q2", question_name: "2", question_order: 2, match_id: 9, match_name: "New Match",
+				rows: [row(3, 1), row(2, 2), row(5, 3), row(1, 4), row(4, 5)] },
+		],
+	};
+	const res = build(data, { coefs: [1, 1.25], scale: "group", dnp: "zero" });
+	const g = Object.fromEntries(res.groups.map((x) => [x.group, x]));
+	assert.deepEqual(Object.keys(g).sort(), ["A", "B", "New Match"]);
+	// Pool A: q1 T1 1st (2 pts), T3 2nd (1); q2 T3 1st (2*1.25), T1 2nd (1*1.25).
+	assert.deepEqual(g.A.teams.map((t) => [t.team_name, t.total]), [["T1", 3.25], ["T3", 3.5]].sort((a, b) => b[1] - a[1]));
+	assert.deepEqual(g.A.columns.map((c) => c.matchNo), [1, 2]);
+	// Pool B: q1 T4 1st, T2 2nd; q2 T2 1st, T4 2nd.
+	assert.deepEqual(g.B.teams.map((t) => t.team_name), ["T2", "T4"]);
+	// The undrawn team keeps the match-named table, alone.
+	assert.deepEqual(g["New Match"].teams.map((t) => t.team_name), ["T5"]);
+	console.log("group-standings shared ungrouped match: ok");
+}
+
