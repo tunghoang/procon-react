@@ -20,6 +20,7 @@ import {
 	rowColOf,
 	trafficByPos,
 } from "./game-handler";
+import { labelCandidates, placeLabels } from "../../utils/label-layout";
 
 const TERRAIN_FILL = {
 	plain: "#b5d99c",
@@ -48,6 +49,22 @@ const LEGEND = [
  * `adminTeams` renders every team (admin spectator); `paths` overlays planned
  * routes ({agentIndex: cellId[]}).
  */
+// Spot city names: font weight used both to draw and to measure them.
+const SPOT_NAME_WEIGHT = 600;
+let measureCanvas = null;
+/** Text width in px at `fontSize`, in the page's font (canvas), or an estimate. */
+const measureText = (text, fontSize) => {
+	try {
+		measureCanvas = measureCanvas || document.createElement("canvas");
+		const ctx = measureCanvas.getContext("2d");
+		const family = window.getComputedStyle(document.body).fontFamily || "sans-serif";
+		ctx.font = `${SPOT_NAME_WEIGHT} ${fontSize}px ${family}`;
+		return ctx.measureText(text).width;
+	} catch {
+		return text.length * fontSize * 0.6;
+	}
+};
+
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 3;
 const ZOOM_STEP = 1.25;
@@ -69,6 +86,9 @@ const HexBoard = ({
 	// City names of the spots (spots[].name on country maps), shown under each
 	// spot unless the viewer turns them off.
 	const [showSpotNames, setShowSpotNames] = useState(true);
+	// The spot under the pointer: its name is shown on top even when the
+	// layout had to hide it (no free room) or names are switched off.
+	const [hoverSpot, setHoverSpot] = useState(null);
 	const radius = baseRadius * zoom;
 	const layout = useMemo(() => hexLayout(radius), [radius]);
 	// No board to draw: a config whose map is withheld until the match opens
@@ -91,6 +111,35 @@ const HexBoard = ({
 		[highlightCells],
 	);
 	const border = useMemo(() => (hasMap ? regionBorder(mapConfig) : null), [hasMap, mapConfig]);
+	const spotFont = Math.max(7, radius * 0.72);
+	const spotRadius = radius * 0.52;
+	// Where each city name goes so that none overlaps another name or another
+	// spot (utils/label-layout.js); null = no room, shown on hover only.
+	const nameLayout = useMemo(() => {
+		if (!hasMap || !showSpotNames) return new Map();
+		const named = (mapConfig.spots || []).filter((spot) => spot?.name);
+		if (!named.length) return new Map();
+		const mapWidth = mapConfig.map.width;
+		return placeLabels(
+			named.map((spot) => {
+				const [row, col] = rowColOf(spot.pos, mapWidth);
+				const { x, y } = layout.center(row, col);
+				return { key: spot.pos, x, y, text: spot.name };
+			}),
+			{
+				fontSize: spotFont,
+				markerRadius: spotRadius,
+				measure: (text) => measureText(text, spotFont),
+				bounds: {
+					width: (mapWidth + 1.5) * layout.width,
+					height: (mapConfig.map.height + 1) * 1.5 * radius + radius,
+				},
+				// The white halo (stroke) widens the text a little.
+				pad: spotFont * 0.15,
+			},
+		);
+	}, [hasMap, showSpotNames, mapConfig, layout, radius, spotFont, spotRadius]);
+	const hiddenNames = [...nameLayout.values()].filter((v) => v === null).length;
 	const spotsByPos = useMemo(() => {
 		const result = {};
 		for (const spot of mapConfig?.spots || []) result[spot.pos] = spot;
@@ -157,8 +206,11 @@ const HexBoard = ({
 		(mapConfig.spots || []).map((spot) => {
 			const { x, y } = centerOf(spot.pos);
 			return (
-				<g key={`spot-${spot.pos}`}>
-					<circle cx={x} cy={y} r={radius * 0.52} fill="#fff59d" stroke="#f9a825" strokeWidth="1.2" />
+				<g
+					key={`spot-${spot.pos}`}
+					onMouseEnter={spot.name ? () => setHoverSpot(spot.pos) : undefined}
+					onMouseLeave={spot.name ? () => setHoverSpot(null) : undefined}>
+					<circle cx={x} cy={y} r={spotRadius} fill="#fff59d" stroke="#f9a825" strokeWidth="1.2" />
 					<text x={x} y={y + radius * 0.2} textAnchor="middle" fontSize={radius * 0.62} fill="#795548" fontWeight="bold">
 						{spot.brand}
 					</text>
@@ -168,35 +220,51 @@ const HexBoard = ({
 		});
 
 	const hasSpotNames = (mapConfig.spots || []).some((spot) => spot?.name);
-	// The city name under its spot, with a white halo so it stays readable on
-	// any terrain. Drawn under paths and agents; never takes the pointer.
+	const spotNameText = (key, { x, y, anchor }, name, extra = {}) => (
+		<text
+			key={key}
+			x={x}
+			y={y}
+			textAnchor={anchor}
+			fontSize={spotFont}
+			fontWeight={SPOT_NAME_WEIGHT}
+			fill="#3e2723"
+			stroke="#ffffff"
+			strokeWidth={spotFont * 0.3}
+			strokeLinejoin="round"
+			paintOrder="stroke"
+			{...extra}
+		>
+			{name}
+		</text>
+	);
+	// City names next to their spots, with a white halo so they stay readable
+	// on any terrain, placed so they never overlap (nameLayout). Drawn under
+	// paths and agents; never takes the pointer.
 	const renderSpotNames = () => {
 		if (!hasSpotNames || !showSpotNames) return null;
-		const fontSize = Math.max(7, radius * 0.72);
 		return (
 			<g pointerEvents="none">
 				{(mapConfig.spots || [])
-					.filter((spot) => spot?.name)
-					.map((spot) => {
-						const { x, y } = centerOf(spot.pos);
-						return (
-							<text
-								key={`spot-name-${spot.pos}`}
-								x={x}
-								y={y + radius * 0.52 + fontSize}
-								textAnchor="middle"
-								fontSize={fontSize}
-								fontWeight="600"
-								fill="#3e2723"
-								stroke="#ffffff"
-								strokeWidth={fontSize * 0.3}
-								strokeLinejoin="round"
-								paintOrder="stroke"
-							>
-								{spot.name}
-							</text>
-						);
-					})}
+					.filter((spot) => spot?.name && nameLayout.get(spot.pos))
+					.map((spot) =>
+						spotNameText(`spot-name-${spot.pos}`, nameLayout.get(spot.pos), spot.name),
+					)}
+			</g>
+		);
+	};
+	// The hovered spot's name when it is not on the board already (hidden for
+	// lack of room, or names switched off): on top of everything, below the spot.
+	const renderHoverName = () => {
+		const spot = hoverSpot === null ? null : spotsByPos[hoverSpot];
+		if (!spot?.name || (showSpotNames && nameLayout.get(spot.pos))) return null;
+		const { x, y } = centerOf(spot.pos);
+		const below = labelCandidates({ x, y, width: 0, fontSize: spotFont, markerRadius: spotRadius })[0];
+		return (
+			<g pointerEvents="none">
+				{spotNameText("spot-name-hover", { x, y: below.y, anchor: "middle" }, spot.name, {
+					strokeWidth: spotFont * 0.45,
+				})}
 			</g>
 		);
 	};
@@ -432,7 +500,14 @@ const HexBoard = ({
 								onChange={(e) => setShowSpotNames(e.target.checked)}
 							/>
 						}
-						label={<Typography variant="caption">{tr({ id: "hexudon.spotNames" })}</Typography>}
+						label={
+							<Typography variant="caption">
+								{tr({ id: "hexudon.spotNames" })}
+								{showSpotNames && hiddenNames > 0
+									? ` (${tr({ id: "hexudon.spotNamesHidden" }, { n: hiddenNames })})`
+									: ""}
+							</Typography>
+						}
 					/>
 				)}
 				<IconButton
@@ -487,6 +562,7 @@ const HexBoard = ({
 							{!adminTeams && renderOwnAgents()}
 						</>
 					)}
+					{renderHoverName()}
 					</svg>
 				</Box>
 			</Box>
