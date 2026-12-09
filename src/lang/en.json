@@ -612,5 +612,9 @@
   "standings.groupFromDraw": "from the draw",
   "standings.drawNote": "This round has a draw: each pool's table lists exactly its drawn teams, and a question shared by several pools only counts each pool's own teams, ranked among themselves.",
   "hexudon.pre.title": "The match has not started",
-  "hexudon.pre.hint": "The agent-kind window opens at {opens}; the board and the picker appear then. Day 1 starts at {starts}."
+  "hexudon.pre.hint": "The agent-kind window opens at {opens}; the board and the picker appear then. Day 1 starts at {starts}.",
+  "bank.matches": "Matches ({n} selected)",
+  "bank.sameBoards": "Same boards for every match (the first match picks, the others reuse them)",
+  "bank.poolToken": "'{pool}' = the match''s pool",
+  "bank.matchNoTeams": "Match without teams: {names}"
 }

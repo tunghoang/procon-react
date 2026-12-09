@@ -380,9 +380,12 @@ export const BankPreviewDialog = ({ open, close, bankId }) => {
 /* ------------------------------------------------------------------------- */
 
 /**
- * Create several questions of ONE match from the bank, scheduled back to back
- * (POST /question/from-bank). The match list is the current round's, like the
- * single create dialog's.
+ * Create several questions from the bank, scheduled back to back
+ * (POST /question/from-bank), for ONE OR MORE matches of the current round at
+ * once (e.g. every pool of a draw). With "same boards" the first match picks
+ * the boards and every other match gets exactly those, in the same order and
+ * schedule, so parallel pools play identical maps. `{pool}` in the name prefix
+ * becomes the match's pool label (or its name when it has no pool).
  */
 export const CreateFromBankDialog = ({ open, close, onDone }) => {
 	const { formatMessage: tr } = useIntl();
@@ -392,7 +395,8 @@ export const CreateFromBankDialog = ({ open, close, onDone }) => {
 		isFetch: open,
 		config: { params: { eq_round_id: round?.id } },
 	});
-	const [matchId, setMatchId] = useState(null);
+	const [matchIds, setMatchIds] = useState([]);
+	const [sameBoards, setSameBoards] = useState(true);
 	const [mode, setMode] = useState("auto"); // "auto" | "pick"
 	const [difficulty, setDifficulty] = useState("medium");
 	const [count, setCount] = useState(4);
@@ -418,16 +422,19 @@ export const CreateFromBankDialog = ({ open, close, onDone }) => {
 		apiBankList().then(setBank);
 	}, [open]);
 
-	// Default the first start to the match's own start time, as the single
-	// create dialog does.
-	const match = matches.find((m) => m.id === matchId) || null;
+	// Default the first start to the (first) match's own start time, as the
+	// single create dialog does.
+	const selectedMatches = matches.filter((m) => matchIds.includes(m.id));
+	const match = selectedMatches[0] || null;
 	useEffect(() => {
 		if (match?.start_time) {
 			const at = new Date(match.start_time);
 			if (at.getTime() > serverNow()) setStartsAt(withZeroSeconds(at));
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [matchId]);
+	}, [match?.id]);
+	const prefixFor = (m) =>
+		namePrefix.replace(/\{pool\}/gi, m ? String(m.pool || m.name || "") : "");
 
 	const available = useMemo(
 		() => bank.filter((row) => !difficulty || row.difficulty === difficulty),
@@ -437,37 +444,50 @@ export const CreateFromBankDialog = ({ open, close, onDone }) => {
 	const howMany = mode === "pick" ? picked.length : Number(count) || 0;
 	const previewNames = Array.from(
 		{ length: Math.min(howMany, 4) },
-		(_, i) => `${namePrefix}${Number(nameStart) + i}`,
+		(_, i) => `${prefixFor(match)}${Number(nameStart) + i}`,
 	);
 
 	const submit = async () => {
 		const at = withZeroSeconds(startsAt);
 		const startsAtSec = at ? Math.floor(at.getTime() / 1000) : NaN;
-		if (!matchId) return setError(tr({ id: "questions.selectMatchFirst" }));
+		if (!selectedMatches.length) return setError(tr({ id: "questions.selectMatchFirst" }));
 		if (!Number.isFinite(startsAtSec)) return setError("invalid start time");
 		setBusy(true);
 		setError(null);
-		try {
-			const out = await apiQuestionsFromBank({
-				match_id: matchId,
-				...(mode === "pick"
-					? { bank_ids: picked.map((row) => row.id) }
-					: { difficulty: difficulty || undefined, count: Number(count) }),
-				name_prefix: namePrefix,
-				name_start: Number(nameStart),
-				startsAt: startsAtSec,
-				gap_seconds: Number(gap) || 0,
-				...(selection === "" ? {} : { selection_seconds: Number(selection) }),
-				...(weight === "" ? {} : { weight: Number(weight) }),
-			});
-			setResult(out);
-			showMessage(tr({ id: "bank.questionsCreated" }, { n: out.created_count }), "success", 4000);
-			onDone?.();
-		} catch (e) {
-			setError(getError(e));
-		} finally {
-			setBusy(false);
+		const common = {
+			name_start: Number(nameStart),
+			startsAt: startsAtSec,
+			gap_seconds: Number(gap) || 0,
+			...(selection === "" ? {} : { selection_seconds: Number(selection) }),
+			...(weight === "" ? {} : { weight: Number(weight) }),
+		};
+		const per = []; // [{match, out} | {match, error}]
+		let boards = mode === "pick" ? picked.map((row) => row.id) : null;
+		for (const m of selectedMatches) {
+			try {
+				const out = await apiQuestionsFromBank({
+					match_id: m.id,
+					...(boards
+						? { bank_ids: boards }
+						: { difficulty: difficulty || undefined, count: Number(count) }),
+					name_prefix: prefixFor(m),
+					...common,
+				});
+				// The first match picked the boards: the rest reuse them.
+				if (sameBoards && !boards) boards = (out.schedule || []).map((row) => row.bank_id);
+				per.push({ match: m, out });
+			} catch (e) {
+				per.push({ match: m, error: getError(e) });
+			}
 		}
+		const created = per.reduce((n, x) => n + (x.out?.created_count || 0), 0);
+		setResult({ per, created_count: created });
+		if (per.some((x) => x.error)) setError(per.filter((x) => x.error).map((x) => `${x.match.name}: ${x.error}`).join(" · "));
+		if (created) {
+			showMessage(tr({ id: "bank.questionsCreated" }, { n: created }), "success", 4000);
+			onDone?.();
+		}
+		setBusy(false);
 	};
 
 	return (
@@ -475,21 +495,61 @@ export const CreateFromBankDialog = ({ open, close, onDone }) => {
 			<mui.DialogTitle>{tr({ id: "bank.fromBankTitle" })}</mui.DialogTitle>
 			<mui.DialogContent>
 				<mui.Stack spacing={2} sx={{ pt: 1 }}>
-					<mui.Autocomplete
-						options={matches}
-						value={match}
-						getOptionLabel={(option) => option.name}
-						isOptionEqualToValue={(option, value) => option.id === value.id}
-						onChange={(e, v) => setMatchId(v?.id ?? null)}
-						renderInput={(params) => (
-							<mui.TextField {...params} size="small" label={tr({ id: "match" })} />
-						)}
-					/>
-					{match && (
-						<mui.Typography variant="caption" color={match.teams?.length ? "text.secondary" : "error"}>
-							{tr({ id: "questions.teamsInMatch" })}: {match.teams?.length ?? "?"}
-							{match.pool ? ` · ${tr({ id: "standings.group" }, { g: match.pool })}` : ""}
+					<mui.Stack direction="row" spacing={1} alignItems="flex-start">
+						<mui.Autocomplete
+							multiple
+							fullWidth
+							disableCloseOnSelect
+							options={matches}
+							value={selectedMatches}
+							getOptionLabel={(option) => option.name}
+							isOptionEqualToValue={(option, value) => option.id === value.id}
+							onChange={(e, v) => setMatchIds(v.map((m) => m.id))}
+							renderOption={(props, option, { selected }) => {
+								const { key, ...rest } = props;
+								return (
+									<li key={key} {...rest}>
+										<mui.Checkbox size="small" checked={selected} sx={{ mr: 1 }} />
+										{option.name}
+										<mui.Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+											{tr({ id: "questions.teamsInMatch" })}: {option.teams?.length ?? "?"}
+											{option.pool ? ` · ${tr({ id: "standings.group" }, { g: option.pool })}` : ""}
+										</mui.Typography>
+									</li>
+								);
+							}}
+							renderInput={(params) => (
+								<mui.TextField
+									{...params}
+									size="small"
+									label={tr({ id: "bank.matches" }, { n: selectedMatches.length })}
+								/>
+							)}
+						/>
+						<mui.Button
+							size="small"
+							sx={{ whiteSpace: "nowrap", mt: 0.5 }}
+							disabled={!matches.length}
+							onClick={() =>
+								setMatchIds(selectedMatches.length === matches.length ? [] : matches.map((m) => m.id))
+							}>
+							{selectedMatches.length === matches.length && matches.length
+								? tr({ id: "deselectAll" })
+								: tr({ id: "selectAll" }, { count: matches.length })}
+						</mui.Button>
+					</mui.Stack>
+					{selectedMatches.some((m) => !m.teams?.length) && (
+						<mui.Typography variant="caption" color="error">
+							{tr({ id: "bank.matchNoTeams" }, {
+								names: selectedMatches.filter((m) => !m.teams?.length).map((m) => m.name).join(", "),
+							})}
 						</mui.Typography>
+					)}
+					{selectedMatches.length > 1 && (
+						<mui.FormControlLabel
+							control={<mui.Switch checked={sameBoards} onChange={(e) => setSameBoards(e.target.checked)} />}
+							label={tr({ id: "bank.sameBoards" })}
+						/>
 					)}
 
 					<mui.ToggleButtonGroup
@@ -544,11 +604,11 @@ export const CreateFromBankDialog = ({ open, close, onDone }) => {
 							label={tr({ id: "bank.namePrefix" })}
 							value={namePrefix}
 							onChange={(e) => setNamePrefix(e.target.value)}
-							placeholder="1.A."
+							placeholder="1.{pool}."
 							helperText={
 								previewNames.length
-									? `${previewNames.join(", ")}${howMany > 4 ? ", ..." : ""}`
-									: tr({ id: "bank.namePrefixHint" })
+									? `${previewNames.join(", ")}${howMany > 4 ? ", ..." : ""} · ${tr({ id: "bank.poolToken" })}`
+									: `${tr({ id: "bank.namePrefixHint" })} · ${tr({ id: "bank.poolToken" })}`
 							}
 							sx={{ flex: 1 }}
 						/>
@@ -604,14 +664,22 @@ export const CreateFromBankDialog = ({ open, close, onDone }) => {
 
 					{busy && <mui.LinearProgress />}
 					{error && <mui.Alert severity="error">{error}</mui.Alert>}
-					{result?.schedule && (
+					{result?.per?.some((x) => x.out) && (
 						<mui.Alert severity="success">
 							{tr({ id: "bank.questionsCreated" }, { n: result.created_count })}
-							{result.schedule.map((row) => (
-								<div key={row.question_id}>
-									{row.name} — #{row.bank_id} — {new Date(row.startsAt * 1000).toLocaleString()}
-								</div>
-							))}
+							{result.per
+								.filter((x) => x.out)
+								.map((x) => (
+									<div key={x.match.id}>
+										<strong>{x.match.name}</strong>:{" "}
+										{(x.out.schedule || [])
+											.map(
+												(row) =>
+													`${row.name} (#${row.bank_id}, ${new Date(row.startsAt * 1000).toLocaleTimeString()})`,
+											)
+											.join(" · ")}
+									</div>
+								))}
 						</mui.Alert>
 					)}
 				</mui.Stack>
@@ -623,8 +691,8 @@ export const CreateFromBankDialog = ({ open, close, onDone }) => {
 				<mui.Button
 					variant="contained"
 					onClick={submit}
-					disabled={busy || !matchId || howMany < 1 || !!result}>
-					{tr({ id: "bank.createQuestions" }, { n: howMany })}
+					disabled={busy || !selectedMatches.length || howMany < 1 || !!result}>
+					{tr({ id: "bank.createQuestions" }, { n: howMany * Math.max(1, selectedMatches.length) })}
 				</mui.Button>
 			</mui.DialogActions>
 		</mui.Dialog>
