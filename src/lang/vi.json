@@ -610,7 +610,6 @@
   "draw.nameTemplateHint": "'{pool}' được thay bằng chữ cái của bảng. Trận của bảng chưa có câu hỏi sẽ được xếp lại đội theo kết quả bốc thăm.",
   "draw.createMatches": "Tạo / cập nhật trận",
   "standings.groupFromDraw": "theo kết quả bốc thăm",
-  "standings.drawNote": "Vòng này đã bốc thăm: mỗi bảng liệt kê đúng các đội đã bốc vào, và một câu hỏi dùng chung cho nhiều bảng chỉ tính các đội của từng bảng, xếp hạng trong nội bộ bảng.",
   "hexudon.pre.title": "Trận chưa bắt đầu",
   "hexudon.pre.hint": "Cửa sổ chọn loại xe mở lúc {opens}; bản đồ và bảng chọn xe sẽ hiện khi đó. Ngày 1 bắt đầu lúc {starts}.",
   "bank.matches": "Trận đấu (đã chọn {n})",

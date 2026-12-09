@@ -7,6 +7,7 @@ import DownloadIcon from "@mui/icons-material/Download";
 import PauseIcon from "@mui/icons-material/Pause";
 import PlayIcon from "@mui/icons-material/PlayArrow";
 import CasinoIcon from "@mui/icons-material/Casino";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import { api } from "../api/commons";
 import { useFetchData } from "../api";
 import { SERVICE_API } from "../config/env";
@@ -404,6 +405,16 @@ const RoundStandings = () => {
 		);
 	};
 
+	// "Updated at ... - auto-refresh every 20s", shown in the settings row.
+	const updatedLine = lastUpdated ? (
+		<mui.Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
+			{tr({ id: "standings.updatedAt" })} {lastUpdated.toLocaleTimeString()}
+			{autoRefresh
+				? ` - ${tr({ id: "standings.autoEvery" })} ${AUTO_REFRESH_MS / 1000}s`
+				: ` - ${tr({ id: "standings.autoPaused" })}`}
+		</mui.Typography>
+	) : null;
+
 	const settingsBar = (
 		<mui.Stack
 			direction="row"
@@ -427,9 +438,14 @@ const RoundStandings = () => {
 			</mui.TextField>
 			{coefMode && (
 				<>
-					<mui.Typography variant="body2" color="text.secondary">
-						{tr({ id: "standings.coef" })}
-					</mui.Typography>
+					<mui.Stack direction="row" alignItems="center" spacing={0.25}>
+						<mui.Typography variant="body2" color="text.secondary">
+							{tr({ id: "standings.coef" })}
+						</mui.Typography>
+						<mui.Tooltip title={tr({ id: "standings.coefNote" })} arrow>
+							<InfoOutlinedIcon fontSize="small" color="action" sx={{ cursor: "help" }} />
+						</mui.Tooltip>
+					</mui.Stack>
 					{coefNos.map((n) => (
 						<mui.TextField
 							key={n}
@@ -442,6 +458,7 @@ const RoundStandings = () => {
 							sx={{ width: 96 }}
 						/>
 					))}
+					{updatedLine}
 					<mui.TextField
 						select
 						size="small"
@@ -466,6 +483,7 @@ const RoundStandings = () => {
 					</mui.TextField>
 				</>
 			)}
+			{!coefMode && updatedLine}
 		</mui.Stack>
 	);
 
@@ -664,28 +682,9 @@ const RoundStandings = () => {
 			<mui.Paper component="main" sx={{ pt: 0, pb: 4, px: 2 }}>
 				<mui.Stack spacing={2} sx={{ pt: 2 }}>
 					{settingsBar}
-					{coefMode && (
-						<mui.Typography variant="caption" color="text.secondary">
-							{tr({ id: "standings.coefNote" })}
-						</mui.Typography>
-					)}
-					{lastUpdated && (
-						<mui.Typography variant="caption" color="text.secondary">
-							{tr({ id: "standings.updatedAt" })}{" "}
-							{lastUpdated.toLocaleTimeString()}
-							{autoRefresh
-								? ` - ${tr({ id: "standings.autoEvery" })} ${AUTO_REFRESH_MS / 1000}s`
-								: ` - ${tr({ id: "standings.autoPaused" })}`}
-						</mui.Typography>
-					)}
 					{error && <mui.Alert severity="error">{error}</mui.Alert>}
 					{loading && <mui.LinearProgress />}
 
-					{coefMode && grouped.drawn && (
-						<mui.Typography variant="caption" color="text.secondary">
-							{tr({ id: "standings.drawNote" })}
-						</mui.Typography>
-					)}
 
 					{!loading && !error && !teams.length && !(coefMode && grouped.drawn) && (
 						<mui.Alert severity="warning">{tr({ id: "standings.empty" })}</mui.Alert>
