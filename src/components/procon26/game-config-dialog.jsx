@@ -91,7 +91,7 @@ const GameConfigDialog = ({ open, onClose, gameId }) => {
 								<Chip
 									size="small"
 									color="secondary"
-									label={tr({ id: "questions.freestyle" })}
+									label={tr({ id: "questions.freestyleTag" })}
 									title={tr({ id: "questions.freestyleHint" })}
 								/>
 							)}

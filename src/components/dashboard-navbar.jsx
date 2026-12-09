@@ -16,6 +16,7 @@ import AccessTimeIcon from "@mui/icons-material/AccessTime";
 import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import VpnKeyIcon from "@mui/icons-material/VpnKey";
 import HttpsIcon from "@mui/icons-material/Https";
+import LockResetIcon from "@mui/icons-material/LockReset";
 
 import { UserCircle as UserCircleIcon } from "../icons/user-circle";
 import { useContext, useState } from "react";
@@ -30,7 +31,11 @@ import LanguageTrans from "./language-trans";
 import Logo from "./logo";
 import Breadcrumb from "./breadcrumb";
 import TeamPasswordDialog from "../dialogs/password";
-import { isStaff } from "../utils/roles";
+import { isStaff, isSuperAdmin } from "../utils/roles";
+
+// The admin's own password: lib/adminPassword.js on the team-manager refuses
+// anything shorter.
+const ADMIN_PASSWORD_MIN = 8;
 
 const DashboardNavbarRoot = styled(AppBar)(({ theme }) => ({
 	backgroundColor: theme.palette.background.paper,
@@ -42,6 +47,7 @@ export const DashboardNavbar = (props) => {
 	const { team, updateLocalStorage } = useContext(Context);
 	const { formatMessage: tr } = useIntl();
 	const navigate = useNavigate();
+	const superAdmin = isSuperAdmin(team);
 	const [dialogName, setDialogName] = useState("");
 	// `current_password` is required by PUT /team/password when an account
 	// changes its OWN password.
@@ -159,13 +165,27 @@ export const DashboardNavbar = (props) => {
 								<SportsMmaIcon />
 							</IconButton>
 						</Tooltip>
-						<Tooltip title={tr({ id: "nav.changePassword" })}>
-							<IconButton
-								aria-label={tr({ id: "nav.changePassword" })}
-								onClick={() => setDialogName("TeamPasswordDialog")}>
-								<HttpsIcon />
-							</IconButton>
-						</Tooltip>
+						{superAdmin ? (
+							// The admin's own password (also the env-only bootstrap
+							// admin, whose new password the server stores as an
+							// override of BOOTSTRAP_ADMIN_PASSWORD).
+							<Tooltip title={tr({ id: "nav.changeAdminPassword" })}>
+								<IconButton
+									aria-label={tr({ id: "nav.changeAdminPassword" })}
+									color="error"
+									onClick={() => setDialogName("TeamPasswordDialog")}>
+									<LockResetIcon />
+								</IconButton>
+							</Tooltip>
+						) : (
+							<Tooltip title={tr({ id: "nav.changePassword" })}>
+								<IconButton
+									aria-label={tr({ id: "nav.changePassword" })}
+									onClick={() => setDialogName("TeamPasswordDialog")}>
+									<HttpsIcon />
+								</IconButton>
+							</Tooltip>
+						)}
 						{isStaff(team) && (
 							<Tooltip title={tr({ id: "nav.adminArea" })}>
 								<IconButton
@@ -230,6 +250,13 @@ export const DashboardNavbar = (props) => {
 				save={savePassword}
 				handleChange={changePassword}
 				requireCurrent
+				{...(superAdmin
+					? {
+							title: tr({ id: "nav.changeAdminPassword" }),
+							hint: tr({ id: "password.adminHint" }),
+							minLength: ADMIN_PASSWORD_MIN,
+						}
+					: {})}
 			/>
 		</>
 	);

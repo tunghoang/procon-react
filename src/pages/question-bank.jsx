@@ -118,7 +118,6 @@ const QuestionBank = () => {
 			width: 90,
 			renderCell: ({ row }) => formatDuration(row.duration_seconds),
 		},
-		{ field: "seed", headerName: "Seed", width: 120 },
 		{
 			field: "used_count",
 			headerName: tr({ id: "bank.used" }),
@@ -140,12 +139,6 @@ const QuestionBank = () => {
 				) : (
 					<mui.Chip size="small" color="success" label={tr({ id: "bank.unused" })} />
 				),
-		},
-		{
-			field: "source",
-			headerName: tr({ id: "bank.source" }),
-			width: 100,
-			renderCell: ({ row }) => tr({ id: `bank.source.${row.source}` }),
 		},
 		{
 			field: "actions",

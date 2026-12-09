@@ -17,6 +17,9 @@ import { useIntl } from "react-intl";
  * wrong (or missing) current password, so an unlocked browser can no longer be
  * used to take over the session's account. The admin flow on the Teams page
  * sets someone ELSE's password and keeps the single field.
+ *
+ * `title`, `hint` and `minLength` let the navbar reuse it for the admin's own
+ * password (team-manager lib/adminPassword.js: at least 8 characters).
  */
 const PasswordDialog = ({
   open,
@@ -25,16 +28,27 @@ const PasswordDialog = ({
   save,
   handleChange,
   requireCurrent = false,
+  title,
+  hint,
+  minLength = 0,
 }) => {
   const { formatMessage: tr } = useIntl();
+  const tooShort = !!instance?.password && instance.password.length < minLength;
   const canSave =
-    !!instance?.password && (!requireCurrent || !!instance?.current_password);
+    !!instance?.password &&
+    !tooShort &&
+    (!requireCurrent || !!instance?.current_password);
   return (
     <Dialog open={open} onClose={close}>
-      <DialogTitle>{tr({ id: "Change Password" })}</DialogTitle>
+      <DialogTitle>{title || tr({ id: "Change Password" })}</DialogTitle>
       <form onSubmit={(e) => e.preventDefault()}>
         <DialogContent sx={{ width: 300 }}>
           <DialogContentText>{instance?.name}</DialogContentText>
+          {hint && (
+            <DialogContentText variant="body2" sx={{ mb: 1 }}>
+              {hint}
+            </DialogContentText>
+          )}
           {requireCurrent && (
             <TextField
               margin="dense"
@@ -59,6 +73,12 @@ const PasswordDialog = ({
             name="password"
             autoComplete={requireCurrent ? "new-password" : "on"}
             value={instance?.password || ""}
+            error={tooShort}
+            helperText={
+              minLength
+                ? tr({ id: "password.minLength" }, { n: minLength })
+                : undefined
+            }
             onChange={(evt) => {
               handleChange({ password: evt.target.value });
             }}

@@ -468,7 +468,7 @@ const QuestionDialog = ({ open, instance, close, save, handleChange }) => {
 									size="small"
 									color="secondary"
 									sx={{ mb: 1 }}
-									label={tr({ id: "questions.freestyle" })}
+									label={tr({ id: "questions.freestyleTag" })}
 									title={tr({ id: "questions.freestyleHint" })}
 								/>
 							)}
