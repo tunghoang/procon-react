@@ -256,18 +256,19 @@ const QuestionDialog = ({ open, instance, close, save, handleChange }) => {
 		if (!Number.isFinite(startsAtSec)) {
 			throw new Error("invalid start time");
 		}
+		const windowSec = Math.max(0, Number(selectionSeconds) || 0);
 		const init = {
 			...board,
-			// Absolute match start chosen by the admin (defaults to the match's
-			// start_time) = Day 1's opening, per the official schema. Days run
-			// continuously from here.
-			startsAt: startsAtSec,
+			// The admin picks when the QUESTION starts = the agent-kind window
+			// opens (defaults to the match's start_time). Day 1 -- the schema's
+			// `startsAt` -- opens one window later; days run on from there.
+			startsAt: startsAtSec + windowSec,
 			// Pre-match window, in seconds BEFORE startsAt: the engine publishes
 			// the board and opens agent-kind selection at startsAt - this, closes
 			// selection at startsAt, and opens Day 1 there. Nothing is readable or
 			// choosable earlier. 0 = no pre-match phase at all (the board appears
 			// with Day 1 and every team is defaulted to all-patrol).
-			agent_selection_time_limit: Math.max(0, Number(selectionSeconds) || 0),
+			agent_selection_time_limit: windowSec,
 			players: matchTeams.length,
 			teams: matchTeams.map((t) => ({ team_id: String(t.id), agents: sharedAgents })),
 		};

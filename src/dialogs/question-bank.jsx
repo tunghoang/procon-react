@@ -576,7 +576,9 @@ export const CreateFromBankDialog = ({ open, close, onDone }) => {
 		setError(null);
 		const common = {
 			name_start: Number(nameStart),
-			startsAt: startsAtSec,
+			// When the first question's agent-kind window opens; the server
+			// puts Day 1 one window later (POST /question/from-bank `opensAt`).
+			opensAt: startsAtSec,
 			gap_seconds: Number(gap) || 0,
 			...(selection === "" ? {} : { selection_seconds: Number(selection) }),
 			...(weight === "" ? {} : { weight: Number(weight) }),
@@ -783,7 +785,7 @@ export const CreateFromBankDialog = ({ open, close, onDone }) => {
 										{(x.out.schedule || [])
 											.map(
 												(row) =>
-													`${row.name} (#${row.bank_id}, ${new Date(row.startsAt * 1000).toLocaleTimeString()})`,
+													`${row.name} (#${row.bank_id}, ${new Date((row.opensAt ?? row.startsAt) * 1000).toLocaleTimeString()})`,
 											)
 											.join(" · ")}
 									</div>
