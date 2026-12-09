@@ -70,3 +70,20 @@ export const toLocalInput = (epochMs) => {
 /** The prefill for the reset dialog's `datetime-local` field. */
 export const defaultStartsAtInput = (limitSeconds, nowMs = serverNow()) =>
 	toLocalInput(defaultStartsAt(limitSeconds, nowMs) * 1000);
+
+/*
+ * The reset dialog asks for when the question STARTS = its agent-kind window
+ * opens (like the create dialogs); Day 1 is that + the window. Same floor and
+ * default as above, one window earlier: opening >= now, default now + lead
+ * rounded up to the minute.
+ */
+
+/** The earliest window opening the server will accept, epoch SECONDS (= now). */
+export const earliestOpensAt = (nowMs = serverNow()) => Math.floor(nowMs / 1000);
+
+/** The default window opening, epoch seconds, on a whole minute. */
+export const defaultOpensAt = (nowMs = serverNow()) =>
+	Math.ceil((earliestOpensAt(nowMs) + RESET_LEAD_SECONDS) / MINUTE) * MINUTE;
+
+/** The prefill (window opening) for the reset dialog's field. */
+export const defaultOpensAtInput = (nowMs = serverNow()) => toLocalInput(defaultOpensAt(nowMs) * 1000);

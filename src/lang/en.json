@@ -445,8 +445,8 @@
   "questions.deleteManyConfirm": "Delete {count} question(s)? Their games on the game service and all of their answers go with them. This cannot be undone.",
   "questions.bulkDeleted": "Deleted {count} question(s).",
   "questions.resetDoneAt": "Question reset - Day 1 now opens at {time}. Teams can choose their agents again.",
-  "questions.resetMinHint": "Earliest {time}: the agent-kind window is {seconds}s long and must still lie ahead, or every team is defaulted to all patrol cars.",
-  "questions.resetTooEarly": "That start time is too early: the {seconds}s agent-kind window would already be closed. Pick {time} or later.",
+  "questions.resetMinHint": "Earliest {time}. The agent-kind window lasts {seconds}s and Day 1 starts right after it.",
+  "questions.resetTooEarly": "That start is in the past: the {seconds}s agent-kind window must open in the future. Pick {time} or later.",
   "questions.pickMatch": "Select a match to see its questions.",
   "questions.none": "No questions available",
   "questions.copyId": "Copy ID",
@@ -626,5 +626,6 @@
   "match.opensAt": "Opens {at}",
   "bank.autoTagged": "{n} board(s) tagged from the difficulty table, {rest} fit no column (kept the JSON's label).",
   "bank.reclassify": "Re-tag by the table",
-  "bank.reclassified": "Re-tagged: {updated} changed, {unchanged} unchanged, {rest} fit no column."
+  "bank.reclassified": "Re-tagged: {updated} changed, {unchanged} unchanged, {rest} fit no column.",
+  "questions.resetOpensAt": "Question start (agent-kind window opens)"
 }

@@ -84,3 +84,18 @@ assert.equal(selectionSecondsOf('{"agent_selection_time_limit":"abc"}'), SELECTI
 }
 
 console.log("reset-start: all assertions passed");
+
+// --- the reset dialog asks for the window OPENING -------------------------
+{
+	const m = await import("./reset-start.js");
+	const now = Date.UTC(2026, 8, 18, 10, 0, 30);
+	assert.equal(m.earliestOpensAt(now), Math.floor(now / 1000));
+	const d = m.defaultOpensAt(now);
+	assert.equal(d % 60, 0);
+	assert.ok(d >= m.earliestOpensAt(now) + m.RESET_LEAD_SECONDS);
+	assert.ok(d < m.earliestOpensAt(now) + m.RESET_LEAD_SECONDS + 60);
+	// Day 1 from the default opening always clears the old Day-1 floor.
+	for (const limit of [0, 30, 45, 120]) assert.ok(d + limit >= m.earliestStartsAt(limit, now));
+	console.log("reset-start opensAt: ok");
+}
+

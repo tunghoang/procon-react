@@ -445,8 +445,8 @@
   "questions.deleteManyConfirm": "Xoá {count} câu hỏi? Các game tương ứng trên game service và toàn bộ lời giải sẽ bị xoá theo. Không thể hoàn tác.",
   "questions.bulkDeleted": "Đã xoá {count} câu hỏi.",
   "questions.resetDoneAt": "Đã reset câu hỏi - Ngày 1 sẽ mở lúc {time}. Các đội có thể chọn lại loại xe.",
-  "questions.resetMinHint": "Sớm nhất {time}: cửa sổ chọn loại xe dài {seconds}s và phải còn ở tương lai, nếu không mọi đội sẽ bị đặt mặc định toàn xe tuần tra.",
-  "questions.resetTooEarly": "Thời điểm bắt đầu quá sớm: cửa sổ chọn loại xe {seconds}s sẽ đã đóng. Hãy chọn {time} hoặc muộn hơn.",
+  "questions.resetMinHint": "Sớm nhất {time}. Cửa sổ chọn loại xe dài {seconds}s, Ngày 1 bắt đầu ngay sau đó.",
+  "questions.resetTooEarly": "Thời điểm bắt đầu đã qua: cửa sổ chọn loại xe ({seconds}s) phải mở ở tương lai. Hãy chọn {time} hoặc muộn hơn.",
   "questions.pickMatch": "Hãy chọn một trận để xem câu hỏi.",
   "questions.none": "Chưa có câu hỏi",
   "questions.copyId": "Sao chép ID",
@@ -626,5 +626,6 @@
   "match.opensAt": "Tự mở {at}",
   "bank.autoTagged": "{n} đề tự gắn nhãn theo bảng độ khó, {rest} đề không khớp cột nào (giữ nhãn trong JSON).",
   "bank.reclassify": "Phân loại lại theo bảng",
-  "bank.reclassified": "Đã phân loại lại: {updated} đề đổi nhãn, {unchanged} giữ nguyên, {rest} không khớp cột nào."
+  "bank.reclassified": "Đã phân loại lại: {updated} đề đổi nhãn, {unchanged} giữ nguyên, {rest} không khớp cột nào.",
+  "questions.resetOpensAt": "Bắt đầu câu hỏi (mở chọn loại xe)"
 }

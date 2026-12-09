@@ -28,8 +28,8 @@ import { SERVICE_API } from "../config/env";
 import { orderArrowState, planOrderSwap } from "../utils/question-order";
 import {
 	SELECTION_FALLBACK_SECONDS,
-	defaultStartsAtInput,
-	earliestStartsAt,
+	defaultOpensAtInput,
+	earliestOpensAt,
 	selectionSecondsOf,
 } from "../utils/reset-start";
 import { copyText } from "../utils/commons";
@@ -60,7 +60,7 @@ const Questions = () => {
 		questionName: "",
 		moves: [],
 	});
-	// Reset dialog for a TIMED match: admin picks the new Day-1 start time.
+	// Reset dialog for a TIMED match: admin picks when the question restarts (window opens).
 	// `limit` is that question's own agent-kind window in seconds, which sets
 	// the earliest legal start (see SELECTION_FALLBACK_SECONDS).
 	const [resetTimeDialog, setResetTimeDialog] = useState({
@@ -528,9 +528,9 @@ const Questions = () => {
 		const qdata = JSON.parse(row.question_data || "{}");
 		const isPractice = !!qdata.is_practice;
 		if (!isPractice) {
-			// Timed match: let the admin pick the new Day-1 start time, defaulted
-			// to `now + agent-kind window + 1 min` (the same value the server
-			// would choose). Pre-filling the current minute used to hand every
+			// Timed match: let the admin pick when the question restarts (its agent-kind window opens), defaulted
+			// to `now + 3 min` rounded up to the minute (utils/reset-start.js); Day 1 = that + the window.
+			// Pre-filling the current minute used to hand every
 			// team a window that was already closed -> all-patrol for everyone.
 			const limit = selectionSecondsOf(row.question_data);
 			setResetTimeDialog({
@@ -539,7 +539,9 @@ const Questions = () => {
 				// Rounded UP to the next whole minute (utils/reset-start.js), so
 				// the prefilled value can never sit under the minimum the field's
 				// own helper text -- and confirmResetTime below -- enforce.
-				value: defaultStartsAtInput(limit),
+				// The question's START (agent-kind window opens); Day 1 is
+				// one window later (confirmResetTime).
+				value: defaultOpensAtInput(),
 				limit,
 			});
 			return;
@@ -589,16 +591,17 @@ const Questions = () => {
 
 	const confirmResetTime = async () => {
 		const { row, value, limit } = resetTimeDialog;
-		// Empty field = let the server choose its own default.
-		const startsAtSec = value
-			? Math.floor(new Date(value).getTime() / 1000)
-			: undefined;
-		// The server refuses anything earlier than `now + limit` with a 400.
-		// Catch it here too: the dialog may have sat open long enough for its
-		// own prefilled value to age past the minimum.
-		if (startsAtSec !== undefined) {
-			const earliest = earliestStartsAt(limit);
-			if (startsAtSec < earliest) {
+		// The field is when the question starts = its agent-kind window opens;
+		// the server takes Day 1 (startsAt) = that + the window. Empty field =
+		// let the server choose its own default.
+		const opensAtSec = value ? Math.floor(new Date(value).getTime() / 1000) : undefined;
+		const startsAtSec = opensAtSec === undefined ? undefined : opensAtSec + limit;
+		// The server refuses a window that would already be open (Day 1 earlier
+		// than now + limit) with a 400. Catch it here too: the dialog may have
+		// sat open long enough for its own prefilled value to age past it.
+		if (opensAtSec !== undefined) {
+			const earliest = earliestOpensAt();
+			if (opensAtSec < earliest) {
 				showMessage(
 					tr(
 						{ id: "questions.resetTooEarly" },
@@ -851,7 +854,7 @@ const Questions = () => {
 					</mui.Button>
 				</mui.DialogActions>
 			</mui.Dialog>
-			{/* Timed-match reset: admin picks the new Day-1 start time. */}
+			{/* Timed-match reset: admin picks when the question restarts (window opens). */}
 			<mui.Dialog open={resetTimeDialog.open} onClose={closeResetTimeDialog}>
 				<mui.DialogTitle>{tr({ id: "questions.resetTitle" })}</mui.DialogTitle>
 				<mui.DialogContent>
@@ -861,7 +864,7 @@ const Questions = () => {
 					<mui.TextField
 						type="datetime-local"
 						fullWidth
-						label={tr({ id: "questions.startsAtLabel" })}
+						label={tr({ id: "questions.resetOpensAt" })}
 						slotProps={{ inputLabel: { shrink: true } }}
 						// The pre-match window is [startsAt - limit, startsAt), so a
 						// Day 1 closer than `limit` from now opens a window that is
@@ -870,9 +873,7 @@ const Questions = () => {
 							{ id: "questions.resetMinHint" },
 							{
 								seconds: resetTimeDialog.limit,
-								time: new Date(
-									earliestStartsAt(resetTimeDialog.limit) * 1000,
-								).toLocaleString(),
+								time: new Date(earliestOpensAt() * 1000).toLocaleString(),
 							},
 						)}
 						value={resetTimeDialog.value}
