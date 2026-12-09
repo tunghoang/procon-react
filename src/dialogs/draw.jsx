@@ -1,5 +1,6 @@
 import * as mui from "@mui/material";
 import CasinoIcon from "@mui/icons-material/Casino";
+import EmojiEventsIcon from "@mui/icons-material/EmojiEvents";
 import StarIcon from "@mui/icons-material/Star";
 import SaveIcon from "@mui/icons-material/Save";
 import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
@@ -102,6 +103,9 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 	// picks its step of the fixed format (utils/advance-format.js).
 	const [tourRounds, setTourRounds] = useState([]);
 	const [advanceWarnings, setAdvanceWarnings] = useState([]);
+	// "draw" (random, with the school rules) or "advance" (filled from earlier
+	// rounds' results by the fixed format). Picked per round when it opens.
+	const [tab, setTab] = useState("draw");
 	const timer = useRef(null);
 
 	const stopReveal = () => {
@@ -167,6 +171,14 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 	}, [open, round?.id]);
 	const position = tourRounds.findIndex((r) => Number(r.id) === Number(round?.id)) + 1;
 	const step = position > 0 ? formatStep(NATIONAL_FORMAT, position) : null;
+	// Later rounds open on "advance" (their saved layout's mode wins if any);
+	// the first round, or a round outside the format, stays on "draw".
+	useEffect(() => {
+		if (!open) return;
+		if (saved?.meta?.mode === "draw") setTab("draw");
+		else setTab(step ? "advance" : "draw");
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [open, round?.id, Boolean(step), saved?.meta?.mode]);
 
 	// Default team selection: the saved draw's teams, else the round's roster.
 	useEffect(() => {
@@ -536,6 +548,35 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 						</mui.Alert>
 					)}
 
+					<mui.Tabs
+						value={tab}
+						onChange={(e, v) => setTab(v)}
+						sx={{ borderBottom: 1, borderColor: "divider", minHeight: 40 }}>
+						<mui.Tab
+							value="draw"
+							icon={<CasinoIcon fontSize="small" />}
+							iconPosition="start"
+							label={tr({ id: "draw.tab.draw" })}
+							disabled={busy || revealing}
+							sx={{ minHeight: 40 }}
+						/>
+						<mui.Tab
+							value="advance"
+							icon={<EmojiEventsIcon fontSize="small" />}
+							iconPosition="start"
+							label={tr({ id: "draw.tab.advance" })}
+							disabled={!step || busy || revealing}
+							sx={{ minHeight: 40 }}
+						/>
+					</mui.Tabs>
+					{!step && (
+						<mui.Typography variant="caption" color="text.secondary">
+							{tr({ id: "draw.tab.advanceOff" })}
+						</mui.Typography>
+					)}
+
+					{tab === "draw" && (
+					<>
 					<mui.Stack direction="row" spacing={1} alignItems="flex-start">
 						<mui.Autocomplete
 							multiple
@@ -638,8 +679,10 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 							{tr({ id: "draw.draw" })}
 						</mui.Button>
 					</mui.Stack>
+					</>
+					)}
 
-					{step && (
+					{tab === "advance" && step && (
 						<mui.Alert
 							severity="info"
 							action={
@@ -664,7 +707,7 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 							</mui.Typography>
 						</mui.Alert>
 					)}
-					{advanceWarnings.length > 0 && layout?.meta?.mode === "advance" && (
+					{tab === "advance" && advanceWarnings.length > 0 && layout?.meta?.mode === "advance" && (
 						<mui.Alert severity="warning">
 							{tr({ id: "draw.advance.warnTitle" })}
 							{advanceWarnings.map((w, i) => (
@@ -673,7 +716,7 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 						</mui.Alert>
 					)}
 
-					{schoolRule !== "ignore" && noSchool.length > 0 && (
+					{tab === "draw" && schoolRule !== "ignore" && noSchool.length > 0 && (
 						<mui.Alert severity="warning">
 							{tr(
 								{ id: "draw.noSchool" },
