@@ -19,6 +19,7 @@ import {
 } from "../api/draw";
 import { isPlayerAccount } from "../utils/roles";
 import { copySheet, poolSheet } from "../utils/pool-sheet";
+import { pairViolations } from "../utils/school-pairs";
 
 // Remembered across openings: the header the organiser uses in its own sheet.
 const COPY_HEADER_KEY = "draw.copyHeader";
@@ -173,6 +174,7 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 					school_rule: out.school_rule,
 					spread_schools: out.spread_schools,
 					seeded_team_ids: out.seeded_team_ids,
+					school_pairs: out.school_pairs || [],
 				},
 			});
 			setDirty(true);
@@ -377,6 +379,23 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 	}, [layout, byId]);
 	const layoutRule = schoolRuleOf(layout?.meta);
 	const separateBroken = layoutRule === "separate" && clashing.size > 0;
+	const schoolName = (id) =>
+		players.find((t) => schoolIdOf(t.id) === String(id))?.group?.name || `#${id}`;
+	// The organiser's fixed school pairs live on the server (team-manager
+	// lib/draw.js FIXED_SCHOOL_PAIRS); a draw echoes the ones it applied in
+	// meta.school_pairs. A hand edit breaking them is flagged here and refused
+	// by the server on save -- hard, like "separate".
+	const pairBroken = useMemo(
+		() =>
+			pairViolations(
+				layout?.pools || [],
+				(id) => schoolIdOf(id),
+				layout?.meta?.school_pairs || [],
+			),
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[layout, byId],
+	);
+
 	const hasSaved = saved?.pools?.length > 0;
 	// Selected teams with no school: the school rule cannot see them, so they
 	// never count as a clash -- usually a team nobody put in its school's group.
@@ -545,6 +564,29 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 								{ id: separateBroken ? "draw.clashSeparate" : "draw.clashSpread" },
 								{ n: clashing.size },
 							)}
+						</mui.Alert>
+					)}
+
+					{pairBroken.length > 0 && !revealing && (
+						<mui.Alert severity="error">
+							{tr({ id: "draw.pairBroken" })}
+							{pairBroken.map((v) => (
+								<div key={`${v.pool}-${v.rule}-${v.a}-${v.b}`}>
+									{tr({ id: "standings.group" }, { g: v.pool })}:{" "}
+									{v.rule === "apart"
+										? tr(
+												{ id: "draw.pairBroken.apart" },
+												{ a: schoolName(v.a), b: schoolName(v.b) },
+											)
+										: tr(
+												{ id: "draw.pairBroken.together" },
+												{
+													a: schoolName(v.a === v.missing ? v.b : v.a),
+													b: schoolName(v.missing),
+												},
+											)}
+								</div>
+							))}
 						</mui.Alert>
 					)}
 
@@ -724,7 +766,14 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 					variant="contained"
 					startIcon={<SaveIcon />}
 					onClick={save}
-					disabled={busy || !dirty || revealing || !layout?.pools?.length || separateBroken}>
+					disabled={
+						busy ||
+						!dirty ||
+						revealing ||
+						!layout?.pools?.length ||
+						separateBroken ||
+						pairBroken.length > 0
+					}>
 					{tr({ id: "draw.save" })}
 				</mui.Button>
 			</mui.DialogActions>
