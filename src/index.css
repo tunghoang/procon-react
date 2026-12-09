@@ -27,7 +27,8 @@ a:active {
   background: #484;
 }
 .toastify.on.warning {
-  background: #a60;
+  background: #f2c200;
+  color: #222;
 }
 .toastify.on.info {
   background: #448;

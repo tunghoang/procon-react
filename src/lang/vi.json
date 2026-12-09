@@ -393,7 +393,7 @@
   "error.reload": "Tải lại",
   "forbidden.title": "Không có quyền truy cập",
   "forbidden.message": "Bạn không có quyền truy cập trang này. Trang này chỉ dành cho ban tổ chức và quản lý nhóm.",
-  "nav.pingResult": "Ping: {ms} ms. {clock}",
+  "nav.pingResult": "Ping {ms} ms. Time {offset} ms",
   "nav.copyTokenPrompt": "Sao chép token này (Ctrl+C, Enter):",
   "password.current": "Mật khẩu hiện tại",
   "password.new": "Mật khẩu mới",

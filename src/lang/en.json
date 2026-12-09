@@ -393,7 +393,7 @@
   "error.reload": "Reload",
   "forbidden.title": "Access Forbidden",
   "forbidden.message": "You do not have permission to access this page. It is restricted to the organiser and group managers.",
-  "nav.pingResult": "Ping: {ms} ms. {clock}",
+  "nav.pingResult": "Ping {ms} ms. Time {offset} ms",
   "nav.copyTokenPrompt": "Copy this token (Ctrl+C, Enter):",
   "password.current": "Current password",
   "password.new": "New password",

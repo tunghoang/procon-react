@@ -16,8 +16,17 @@
 /** Resync after this long, so a machine whose clock drifts is caught again. */
 export const SERVER_CLOCK_MAX_AGE_MS = 5 * 60 * 1000;
 
-/** Offsets smaller than this are noise (latency jitter, whole-second rounding). */
+/** Under this the clocks count as matching (green). */
+export const SERVER_CLOCK_OK_MS = 1000;
+/** Up to this a skew is a warning (yellow); beyond it, an error (red). */
 export const SERVER_CLOCK_WARN_MS = 2000;
+
+/** "ok" (< 1 s), "warn" (1-2 s) or "bad" (> 2 s) for an offset in ms. */
+export const skewLevel = (offsetMs) => {
+	const abs = Math.abs(offsetMs);
+	if (abs < SERVER_CLOCK_OK_MS) return "ok";
+	return abs <= SERVER_CLOCK_WARN_MS ? "warn" : "bad";
+};
 
 let state = { offsetMs: 0, rttMs: null, syncedAt: null };
 let inFlight = null;
@@ -100,11 +109,11 @@ export const ensureServerClock = (fetchTime, maxAgeMs = SERVER_CLOCK_MAX_AGE_MS)
 
 /**
  * i18n message for an offset (server - local): {id, values}. Under
- * SERVER_CLOCK_WARN_MS the clocks count as matching.
+ * SERVER_CLOCK_OK_MS the clocks count as matching.
  */
 export const offsetMessage = (offsetMs) => {
 	const abs = Math.abs(offsetMs);
-	if (abs < SERVER_CLOCK_WARN_MS) return { id: "clock.inSync", values: { ms: abs } };
+	if (abs < SERVER_CLOCK_OK_MS) return { id: "clock.inSync", values: { ms: abs } };
 	const s = (abs / 1000).toFixed(1);
 	// Server ahead of this machine = this machine is slow.
 	return offsetMs > 0

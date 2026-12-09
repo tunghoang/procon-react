@@ -35,6 +35,19 @@ const Inline = ({ text }) =>
 		return <Fragment key={i}>{tok.text}</Fragment>;
 	});
 
+const List = ({ list }) => (
+	<Box component={list.type} sx={{ my: 1, pl: 3, "& li": { mb: 0.5 } }}>
+		{list.items.map((item, i) => (
+			<li key={i}>
+				<Typography component="span" variant="body1">
+					<Inline text={item.text} />
+				</Typography>
+				{item.sub && <List list={item.sub} />}
+			</li>
+		))}
+	</Box>
+);
+
 const Block = ({ block }) => {
 	switch (block.type) {
 		case "h":
@@ -47,17 +60,7 @@ const Block = ({ block }) => {
 			);
 		case "ul":
 		case "ol":
-			return (
-				<Box component={block.type} sx={{ my: 1, pl: 3, "& li": { mb: 0.5 } }}>
-					{block.items.map((item, i) => (
-						<li key={i}>
-							<Typography component="span" variant="body1">
-								<Inline text={item} />
-							</Typography>
-						</li>
-					))}
-				</Box>
-			);
+			return <List list={block} />;
 		case "quote":
 			return (
 				<Alert severity="warning" sx={{ my: 1.5 }}>

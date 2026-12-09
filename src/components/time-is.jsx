@@ -1,7 +1,7 @@
 import { Box, Tooltip, Typography } from "@mui/material";
 import { useEffect, useState } from "react";
 import { useIntl } from "react-intl";
-import { SERVER_CLOCK_WARN_MS, offsetMessage, serverNow } from "../utils/server-clock";
+import { offsetMessage, serverNow, skewLevel } from "../utils/server-clock";
 import { useServerClock } from "../utils/use-server-clock";
 
 // Vietnam time, whatever time zone the viewing machine is set to.
@@ -17,8 +17,8 @@ const CLOCK_FORMAT = new Intl.DateTimeFormat("en-GB", {
  * The SERVER's clock (GMT+7), not this machine's: match times come from the
  * server, and the contest LAN has no internet, so a contestant's clock may be
  * off. (This used to be the time.is widget, which needs the internet.) The
- * offset is measured against /question/time; turns orange when this machine
- * is off by SERVER_CLOCK_WARN_MS or more, and the tooltip says by how much.
+ * offset is measured against /question/time; yellow when this machine is 1-2 s
+ * off, red beyond 2 s (as the navbar ping), and the tooltip says by how much.
  */
 export const TimeIs = ({ sx }) => {
 	const { formatMessage: tr } = useIntl();
@@ -32,7 +32,7 @@ export const TimeIs = ({ sx }) => {
 	useEffect(() => setNow(serverNow()), [clock]);
 
 	const synced = clock.syncedAt !== null;
-	const off = synced && Math.abs(clock.offsetMs) >= SERVER_CLOCK_WARN_MS;
+	const level = synced ? skewLevel(clock.offsetMs) : "ok";
 	const msg = offsetMessage(clock.offsetMs);
 	const tooltip = synced
 		? `${tr({ id: "clock.server" })} ${tr({ id: msg.id }, msg.values)}`
@@ -47,7 +47,7 @@ export const TimeIs = ({ sx }) => {
 						fontWeight: "bold",
 						fontSize: "18px !important",
 						letterSpacing: 2,
-						color: off ? "warning.main" : "text.primary",
+						color: { ok: "text.primary", warn: "warning.main", bad: "error.main" }[level],
 						opacity: synced ? 0.9 : 0.5,
 						whiteSpace: "nowrap",
 						fontVariantNumeric: "tabular-nums",

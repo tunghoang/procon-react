@@ -84,10 +84,18 @@ resetServerClock();
 
 console.log("server-clock: ok");
 
-// Wording: under 2 s counts as matching; sign says which side is slow.
+// Wording: under 1 s counts as matching; sign says which side is slow.
 {
-	const { offsetMessage } = await import("./server-clock.js");
-	assert.deepEqual(offsetMessage(-1500), { id: "clock.inSync", values: { ms: 1500 } });
+	const { offsetMessage, skewLevel } = await import("./server-clock.js");
+	assert.deepEqual(offsetMessage(-999), { id: "clock.inSync", values: { ms: 999 } });
+	assert.deepEqual(offsetMessage(-1500), { id: "clock.ahead", values: { s: "1.5" } });
+	// Levels: green < 1 s, yellow 1-2 s, red > 2 s.
+	assert.equal(skewLevel(1), "ok");
+	assert.equal(skewLevel(-999), "ok");
+	assert.equal(skewLevel(1000), "warn");
+	assert.equal(skewLevel(-2000), "warn");
+	assert.equal(skewLevel(2001), "bad");
+	assert.equal(skewLevel(-12000), "bad");
 	assert.deepEqual(offsetMessage(3250), { id: "clock.behind", values: { s: "3.3" } });
 	assert.deepEqual(offsetMessage(-60000), { id: "clock.ahead", values: { s: "60.0" } });
 	console.log("server-clock wording: ok");

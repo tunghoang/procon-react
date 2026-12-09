@@ -2,8 +2,9 @@
  * A deliberately small Markdown subset for the /tutorials page (no dependency,
  * no innerHTML: the page renders the returned tree as React elements).
  *
- * Blocks: `#`..`###` headings, paragraphs, `-` / `*` lists, `1.` lists (a line
- * indented under an item continues it), fenced ``` code, `>` notes.
+ * Blocks: `#`..`###` headings, paragraphs, `-` / `*` lists, `1.` lists (an
+ * indented list line starts a one-level sub-list; other indented lines continue
+ * the item), fenced ``` code, `>` notes.
  * Inline: `code`, **bold**, [text](url).
  */
 
@@ -29,7 +30,8 @@ export const safeHref = (href) =>
 	/^(https?:\/\/|mailto:|\/(?!\/)|#)/i.test(href) ? href : null;
 
 /** Markdown -> blocks: {type: "h", level, text} | {type: "p"|"quote", text} |
- *  {type: "ul"|"ol", items: [text]} | {type: "code", lang, text}. */
+ *  {type: "ul"|"ol", items: [{text, sub?: {type, items: [{text}]}}]} |
+ *  {type: "code", lang, text}. */
 export const parseMarkdown = (src) => {
 	const lines = String(src ?? "").replace(/\r\n?/g, "\n").split("\n");
 	const blocks = [];
@@ -61,15 +63,26 @@ export const parseMarkdown = (src) => {
 			blocks.push({ type: "h", level: h[1].length, text: h[2].trim() });
 			continue;
 		}
+		const inList = para && (para.type === "ul" || para.type === "ol");
+		// An indented list line under an item: one level of nesting.
+		const subUl = line.match(/^\s+[-*]\s+(.*)$/);
+		const subOl = line.match(/^\s+\d+[.)]\s+(.*)$/);
+		if (inList && (subUl || subOl)) {
+			const type = subUl ? "ul" : "ol";
+			const item = para.items[para.items.length - 1];
+			if (!item.sub || item.sub.type !== type) item.sub = { type, items: [] };
+			item.sub.items.push({ text: (subUl || subOl)[1].trim() });
+			continue;
+		}
 		const ul = line.match(/^[-*]\s+(.*)$/);
 		const ol = line.match(/^\d+[.)]\s+(.*)$/);
 		if (ul || ol) {
 			const type = ul ? "ul" : "ol";
-			if (!para || para.type !== type) {
+			if (!inList || para.type !== type) {
 				para = { type, items: [] };
 				blocks.push(para);
 			}
-			para.items.push((ul || ol)[1].trim());
+			para.items.push({ text: (ul || ol)[1].trim() });
 			continue;
 		}
 		const q = line.match(/^>\s?(.*)$/);
@@ -81,8 +94,10 @@ export const parseMarkdown = (src) => {
 			continue;
 		}
 		// Continuation: an indented line under a list item, or more paragraph text.
-		if (para && (para.type === "ul" || para.type === "ol") && /^\s+\S/.test(line)) {
-			para.items[para.items.length - 1] += " " + line.trim();
+		if (inList && /^\s+\S/.test(line)) {
+			const item = para.items[para.items.length - 1];
+			const target = item.sub ? item.sub.items[item.sub.items.length - 1] : item;
+			target.text += " " + line.trim();
 			continue;
 		}
 		if (para && (para.type === "p" || para.type === "quote")) {

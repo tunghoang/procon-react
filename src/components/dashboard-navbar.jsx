@@ -33,7 +33,7 @@ import Logo from "./logo";
 import Breadcrumb from "./breadcrumb";
 import TeamPasswordDialog from "../dialogs/password";
 import { isStaff, isSuperAdmin } from "../utils/roles";
-import { SERVER_CLOCK_WARN_MS, offsetMessage } from "../utils/server-clock";
+import { skewLevel } from "../utils/server-clock";
 import { resyncServerClock, useServerClock } from "../utils/use-server-clock";
 
 // The admin's own password: lib/adminPassword.js on the team-manager refuses
@@ -68,15 +68,15 @@ export const DashboardNavbar = (props) => {
 	const handleCheckTime = async () => {
 		try {
 			const clock = await resyncServerClock();
-			const msg = offsetMessage(clock.offsetMs);
-			const off = Math.abs(clock.offsetMs) >= SERVER_CLOCK_WARN_MS;
+			// Green < 1 s, yellow 1-2 s, red > 2 s off the server clock.
+			const level = skewLevel(clock.offsetMs);
 			showMessage(
 				tr(
 					{ id: "nav.pingResult" },
-					{ ms: clock.rttMs, clock: tr({ id: msg.id }, msg.values) },
+					{ ms: clock.rttMs, offset: Math.abs(clock.offsetMs) },
 				),
-				off ? "warning" : "success",
-				off ? 6000 : 3000,
+				{ ok: "success", warn: "warning", bad: "error" }[level],
+				level === "ok" ? 3000 : 6000,
 			);
 		} catch (e) {
 			showMessage(getError(e), "error");
