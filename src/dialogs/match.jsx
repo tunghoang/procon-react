@@ -120,6 +120,30 @@ const MatchDialog = ({ open, instance, close, save, handleChange, canPickGroup =
 							label={tr({ id: "active" })}
 							labelPlacement="start"
 						/>
+						{/* Scheduled opening (team-manager lib/autoActivate.js): the
+						    match turns active by itself at this time. */}
+						{!instance?.is_active && (
+							<DateTimePicker
+								label={tr({ id: "match.activateAt" })}
+								value={
+									instance?.activate_at_sec ? new Date(Number(instance.activate_at_sec) * 1000) : null
+								}
+								onChange={(v) =>
+									handleChange({
+										activate_at_sec:
+											v && !Number.isNaN(v.getTime?.()) ? Math.floor(withZeroSeconds(v).getTime() / 1000) : null,
+									})
+								}
+								slotProps={{
+									field: { clearable: true },
+									textField: {
+										variant: "standard",
+										fullWidth: true,
+										helperText: tr({ id: "match.activateAtHint" }),
+									},
+								}}
+							/>
+						)}
 						{/* Match mode is fixed at creation (the game service builds
 						    the per-mode games at /game/init), so it's disabled when
 						    editing an existing match. */}

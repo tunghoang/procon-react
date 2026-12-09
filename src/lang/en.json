@@ -620,5 +620,8 @@
   "bank.sequenceEmpty": "No question yet: add tags below",
   "bank.sequenceClear": "Clear",
   "bank.sequenceStock": "In the bank (unused/total)",
-  "bank.sequenceMissing": "Not enough boards for {match}: {list}"
+  "bank.sequenceMissing": "Not enough boards for {match}: {list}",
+  "match.activateAt": "Opens at (empty = open by hand)",
+  "match.activateAtHint": "At this time the match turns Active by itself: only then do teams see its questions and reach its games. Set it before the first question's agent-kind window opens.",
+  "match.opensAt": "Opens {at}"
 }

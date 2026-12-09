@@ -620,5 +620,8 @@
   "bank.sequenceEmpty": "Chưa có câu nào — thêm nhãn bên dưới",
   "bank.sequenceClear": "Xoá hết",
   "bank.sequenceStock": "Còn trong ngân hàng (chưa dùng/tổng)",
-  "bank.sequenceMissing": "Không đủ đề cho {match}: {list}"
+  "bank.sequenceMissing": "Không đủ đề cho {match}: {list}",
+  "match.activateAt": "Tự mở lúc (để trống = mở tay)",
+  "match.activateAtHint": "Đến giờ này trận tự chuyển sang Active: các đội mới thấy câu hỏi và mới gọi được API của game. Nên đặt trước giờ mở cửa sổ chọn xe của câu đầu tiên.",
+  "match.opensAt": "Tự mở {at}"
 }

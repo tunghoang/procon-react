@@ -267,7 +267,7 @@ const Matches = () => {
 			field: "is_active",
 			headerName: tr({ id: "active" }),
 			filterable: false,
-			flex: 1.2,
+			flex: 2,
 			renderCell: ({ row }) => {
 				const isActive =
 					matchActiveStates[row.id] !== undefined
@@ -281,12 +281,27 @@ const Matches = () => {
 					);
 				}
 				return (
-					<mui.Switch
-						checked={isActive}
-						onChange={() => handleToggleActive(row.id, isActive)}
-						color="success"
-						size="medium"
-					/>
+					<mui.Stack direction="row" alignItems="center" spacing={0.5}>
+						<mui.Switch
+							checked={isActive}
+							onChange={() => handleToggleActive(row.id, isActive)}
+							color="success"
+							size="medium"
+						/>
+						{!isActive && row.activate_at_sec && (
+							<mui.Tooltip title={tr({ id: "match.activateAtHint" })}>
+								<mui.Chip
+									size="small"
+									variant="outlined"
+									color="info"
+									label={tr(
+										{ id: "match.opensAt" },
+										{ at: new Date(Number(row.activate_at_sec) * 1000).toLocaleString([], { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) },
+									)}
+								/>
+							</mui.Tooltip>
+						)}
+					</mui.Stack>
 				);
 			},
 		},
@@ -542,6 +557,8 @@ const Matches = () => {
 			description: currentMatch.description,
 			start_time: currentMatch.start_time,
 			is_active: currentMatch.is_active,
+			// Scheduled opening; meaningless once active.
+			activate_at_sec: currentMatch.is_active ? null : currentMatch.activate_at_sec ?? null,
 		};
 		let result;
 		if (currentMatch.id) {
