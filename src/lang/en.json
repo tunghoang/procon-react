@@ -493,8 +493,8 @@
   "bank.note": "Note",
   "bank.import": "Import JSON",
   "bank.importTitle": "Import boards (JSON)",
-  "bank.importHint": "Paste one /game/init payload, an array of payloads, or '{\"boards\": [...]}' (e.g. python map_gen.py output). No team ids needed: \"agents\": [cell, ...] is the start layout, and the teams are filled in from the match roster when a question is created. A teams[] list is also accepted (its ids are ignored). All or nothing: one malformed board imports none.",
-  "bank.importDifficulty": "Difficulty label for these boards",
+  "bank.importHint": "Paste one /game/init payload, an array of payloads, or '{\"boards\": [...]}' (e.g. python map_gen.py output). No team ids needed: \"agents\": [cell, ...] is the start layout, and the teams are filled in from the match roster when a question is created. A teams[] list is also accepted (its ids are ignored). All or nothing: one malformed board imports none. Difficulty is TAGGED AUTOMATICALLY from the organiser's difficulty table (e.g. \"medium (V3)\"), by size, days, seconds per day, spots, brands, capacity, agents and selection time.",
+  "bank.importDifficulty": "Fallback label (for boards that fit no column of the table)",
   "bank.imported": "Imported {n} board(s)",
   "bank.preview": "Preview",
   "bank.duration": "Duration",
@@ -623,5 +623,8 @@
   "bank.sequenceMissing": "Not enough boards for {match}: {list}",
   "match.activateAt": "Opens at (empty = open by hand)",
   "match.activateAtHint": "At this time the match turns Active by itself: only then do teams see its questions and reach its games. Set it before the first question's agent-kind window opens.",
-  "match.opensAt": "Opens {at}"
+  "match.opensAt": "Opens {at}",
+  "bank.autoTagged": "{n} board(s) tagged from the difficulty table, {rest} fit no column (kept the JSON's label).",
+  "bank.reclassify": "Re-tag by the table",
+  "bank.reclassified": "Re-tagged: {updated} changed, {unchanged} unchanged, {rest} fit no column."
 }

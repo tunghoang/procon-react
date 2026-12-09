@@ -493,8 +493,8 @@
   "bank.note": "Ghi chú",
   "bank.import": "Nhập JSON",
   "bank.importTitle": "Nhập đề từ JSON",
-  "bank.importHint": "Dán một payload /game/init, một mảng payload, hoặc '{\"boards\": [...]}' (VD kết quả của python map_gen.py). Không cần team id: \"agents\": [ô, ...] là vị trí xuất phát, khi tạo đề cho trận thì toàn bộ đội của trận được tự điền vào. Vẫn nhận teams[] (id trong đó bị bỏ qua). Tất cả hoặc không: một đề sai định dạng thì không nhập đề nào.",
-  "bank.importDifficulty": "Nhãn độ khó cho các đề này",
+  "bank.importHint": "Dán một payload /game/init, một mảng payload, hoặc '{\"boards\": [...]}' (VD kết quả của python map_gen.py). Không cần team id: \"agents\": [ô, ...] là vị trí xuất phát, khi tạo đề cho trận thì toàn bộ đội của trận được tự điền vào. Vẫn nhận teams[] (id trong đó bị bỏ qua). Tất cả hoặc không: một đề sai định dạng thì không nhập đề nào. Độ khó được TỰ GẮN theo bảng độ khó của BTC (vd \"medium (V3)\"), dựa trên kích thước, số ngày, giây/ngày, số quán, số hãng, sức chứa, số xe và thời gian chọn xe.",
+  "bank.importDifficulty": "Nhãn dự phòng (cho đề không khớp cột nào của bảng)",
   "bank.imported": "Đã nhập {n} đề",
   "bank.preview": "Xem đề",
   "bank.duration": "Thời lượng",
@@ -623,5 +623,8 @@
   "bank.sequenceMissing": "Không đủ đề cho {match}: {list}",
   "match.activateAt": "Tự mở lúc (để trống = mở tay)",
   "match.activateAtHint": "Đến giờ này trận tự chuyển sang Active: các đội mới thấy câu hỏi và mới gọi được API của game. Nên đặt trước giờ mở cửa sổ chọn xe của câu đầu tiên.",
-  "match.opensAt": "Tự mở {at}"
+  "match.opensAt": "Tự mở {at}",
+  "bank.autoTagged": "{n} đề tự gắn nhãn theo bảng độ khó, {rest} đề không khớp cột nào (giữ nhãn trong JSON).",
+  "bank.reclassify": "Phân loại lại theo bảng",
+  "bank.reclassified": "Đã phân loại lại: {updated} đề đổi nhãn, {unchanged} giữ nguyên, {rest} không khớp cột nào."
 }

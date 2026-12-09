@@ -18,6 +18,7 @@ import Context from "../context";
 import { withZeroSeconds, copyText } from "../utils/commons";
 import { serverNow } from "../utils/server-clock";
 import { bankStock, pickSequence } from "../utils/bank-sequence";
+import { BANK_TAGS, difficultyLabel, tagColor } from "../utils/difficulty-tags";
 
 /**
  * Question-bank dialogs (SUPERADMIN): generate a batch, import JSON, preview a
@@ -51,13 +52,12 @@ export const FreestyleChip = () => {
 export const DifficultyChip = ({ value }) => {
 	const { formatMessage: tr } = useIntl();
 	if (!value) return <mui.Typography variant="caption" color="text.secondary">—</mui.Typography>;
-	const known = DIFFICULTIES.includes(value);
 	return (
 		<mui.Chip
 			size="small"
-			color={DIFFICULTY_COLOR[value] || "default"}
+			color={DIFFICULTY_COLOR[value] || tagColor(value)}
 			variant="outlined"
-			label={known ? tr({ id: `questions.difficulty.${value}` }) : value}
+			label={difficultyLabel(tr, value)}
 		/>
 	);
 };
@@ -81,7 +81,7 @@ export const bankLabel = (row, tr) =>
 		.filter(Boolean)
 		.join(" · ");
 
-const DifficultySelect = ({ value, onChange, allowAny = false, label }) => {
+const DifficultySelect = ({ value, onChange, allowAny = false, label, options = DIFFICULTIES }) => {
 	const { formatMessage: tr } = useIntl();
 	return (
 		<mui.TextField
@@ -92,9 +92,9 @@ const DifficultySelect = ({ value, onChange, allowAny = false, label }) => {
 			value={value}
 			onChange={(e) => onChange(e.target.value)}>
 			{allowAny && <mui.MenuItem value="">{tr({ id: "bank.anyDifficulty" })}</mui.MenuItem>}
-			{DIFFICULTIES.map((d) => (
+			{options.map((d) => (
 				<mui.MenuItem key={d} value={d}>
-					{tr({ id: `questions.difficulty.${d}` })}
+					{difficultyLabel(tr, d)}
 				</mui.MenuItem>
 			))}
 		</mui.TextField>
@@ -104,17 +104,16 @@ const DifficultySelect = ({ value, onChange, allowAny = false, label }) => {
 /* ------------------------------------------------------------------------- */
 
 const SEQUENCE_KEY = "hexudon.bank.sequence";
-const DEFAULT_SEQUENCE = ["easy", "easy", "medium", "hard"];
+const DEFAULT_SEQUENCE = ["easy (V1 - V2)", "easy (V1 - V2)", "medium (V1 - V2)", "hard (V1 - V2)"];
 const loadSequence = () => {
 	try {
 		const v = JSON.parse(localStorage.getItem(SEQUENCE_KEY) || "null");
-		return Array.isArray(v) && v.every((d) => d === "" || DIFFICULTIES.includes(d)) ? v : DEFAULT_SEQUENCE;
+		return Array.isArray(v) && v.length && v.every((d) => d === "" || BANK_TAGS.includes(d)) ? v : DEFAULT_SEQUENCE;
 	} catch {
 		return DEFAULT_SEQUENCE;
 	}
 };
-const TAG_COLOR = { easy: "success", medium: "info", hard: "warning", very_hard: "error" };
-const CYCLE = [...DIFFICULTIES, ""];
+const CYCLE = [...BANK_TAGS, ""];
 
 /**
  * The difficulty sequence of "auto" mode: one tag per question, in order
@@ -123,7 +122,7 @@ const CYCLE = [...DIFFICULTIES, ""];
  */
 const SequenceEditor = ({ tags, onChange, stock }) => {
 	const { formatMessage: tr } = useIntl();
-	const label = (d) => (d ? tr({ id: `questions.difficulty.${d}` }) : tr({ id: "bank.anyDifficulty" }));
+	const label = (d) => (d ? difficultyLabel(tr, d) : tr({ id: "bank.anyDifficulty" }));
 	return (
 		<mui.Stack spacing={1}>
 			<mui.Typography variant="body2" color="text.secondary">
@@ -135,7 +134,7 @@ const SequenceEditor = ({ tags, onChange, stock }) => {
 						{i > 0 && <mui.Typography color="text.disabled">→</mui.Typography>}
 						<mui.Chip
 							size="small"
-							color={TAG_COLOR[d] || "default"}
+							color={d ? tagColor(d) : "default"}
 							label={`${i + 1}. ${label(d)}`}
 							onClick={() => onChange(tags.map((x, j) => (j === i ? CYCLE[(CYCLE.indexOf(x) + 1) % CYCLE.length] : x)))}
 							onDelete={() => onChange(tags.filter((_, j) => j !== i))}
@@ -154,7 +153,7 @@ const SequenceEditor = ({ tags, onChange, stock }) => {
 						key={d || "any"}
 						size="small"
 						variant="outlined"
-						color={TAG_COLOR[d] || "inherit"}
+						color={d ? tagColor(d) : "inherit"}
 						startIcon={<AddIcon />}
 						onClick={() => onChange([...tags, d])}>
 						{label(d)}
@@ -168,7 +167,7 @@ const SequenceEditor = ({ tags, onChange, stock }) => {
 			</mui.Stack>
 			<mui.Typography variant="caption" color="text.secondary">
 				{tr({ id: "bank.sequenceStock" })}:{" "}
-				{DIFFICULTIES.map((d) => `${label(d)} ${stock[d]?.unused || 0}/${stock[d]?.total || 0}`).join(" · ")}
+				{BANK_TAGS.map((d) => `${label(d)} ${stock[d]?.unused || 0}/${stock[d]?.total || 0}`).join(" · ")}
 			</mui.Typography>
 		</mui.Stack>
 	);
@@ -329,7 +328,14 @@ export const BankImportDialog = ({ open, close, onDone }) => {
 		setError(null);
 		try {
 			const out = await apiBankImport(boards, difficulty ? { difficulty } : {});
-			showMessage(tr({ id: "bank.imported" }, { n: out.created_count }), "success");
+			showMessage(
+				`${tr({ id: "bank.imported" }, { n: out.created_count })} ${tr(
+					{ id: "bank.autoTagged" },
+					{ n: out.auto_tagged ?? 0, rest: out.unclassified ?? 0 },
+				)}`,
+				out.unclassified ? "warning" : "success",
+				6000,
+			);
 			onDone?.();
 			close();
 		} catch (e) {
@@ -349,6 +355,7 @@ export const BankImportDialog = ({ open, close, onDone }) => {
 						value={difficulty}
 						onChange={setDifficulty}
 						allowAny
+						options={BANK_TAGS}
 						label={tr({ id: "bank.importDifficulty" })}
 					/>
 					<mui.TextField
@@ -539,7 +546,7 @@ export const CreateFromBankDialog = ({ open, close, onDone }) => {
 		// picked boards everywhere; "auto" = the difficulty sequence, the same
 		// boards for every match, or fresh boards per match when not shared.
 		const plan = [];
-		const label = (d) => (d ? tr({ id: `questions.difficulty.${d}` }) : tr({ id: "bank.anyDifficulty" }));
+		const label = (d) => (d ? difficultyLabel(tr, d) : tr({ id: "bank.anyDifficulty" }));
 		if (mode === "pick") {
 			for (const m of selectedMatches) plan.push(picked.map((row) => row.id));
 		} else {
@@ -674,7 +681,7 @@ export const CreateFromBankDialog = ({ open, close, onDone }) => {
 					) : (
 					<mui.Stack direction="row" spacing={2} alignItems="flex-start">
 						<mui.Box sx={{ width: 220 }}>
-							<DifficultySelect value={difficulty} onChange={setDifficulty} allowAny />
+							<DifficultySelect value={difficulty} onChange={setDifficulty} allowAny options={BANK_TAGS} />
 						</mui.Box>
 						{(
 							<mui.Autocomplete
@@ -859,7 +866,7 @@ export const BankTab = ({ open, onApply, startPicker, appliedId }) => {
 			{!bank.length && <mui.Alert severity="warning">{tr({ id: "bank.empty" })}</mui.Alert>}
 			<mui.Stack direction="row" spacing={2} alignItems="center">
 				<mui.Box sx={{ width: 200 }}>
-					<DifficultySelect value={difficulty} onChange={setDifficulty} allowAny />
+					<DifficultySelect value={difficulty} onChange={setDifficulty} allowAny options={BANK_TAGS} />
 				</mui.Box>
 				<mui.Autocomplete
 					sx={{ flex: 1 }}

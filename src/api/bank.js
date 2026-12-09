@@ -59,6 +59,9 @@ export const apiBankImport = (boards, defaults = {}) =>
 
 export const apiBankUpdate = (id, fields) => api.put(`${BANK_URL}/${id}`, fields);
 
+/** Re-tag every board against the difficulty table: {total, updated, unchanged, unclassified}. */
+export const apiBankReclassify = () => api.post(`${BANK_URL}/reclassify`, {});
+
 export const apiBankBulkDelete = (ids) => api.post(`${BANK_URL}/bulk-delete`, { ids });
 
 /**

@@ -3,6 +3,7 @@ import VisibilityIcon from "@mui/icons-material/Visibility";
 import DeleteIcon from "@mui/icons-material/Delete";
 import CasinoIcon from "@mui/icons-material/Casino";
 import UploadIcon from "@mui/icons-material/Upload";
+import RuleIcon from "@mui/icons-material/Rule";
 import { useCallback, useContext, useEffect, useState } from "react";
 import { useIntl } from "react-intl";
 import { useNavigate } from "@tanstack/react-router";
@@ -11,12 +12,12 @@ import PageToolbar from "../components/page-toolbar";
 import DataTable from "../components/DataTable/data-table";
 import Context from "../context";
 import { getError, showMessage } from "../api/commons";
-import { apiBankBulkDelete, apiBankList, apiBankStats } from "../api/bank";
+import { apiBankBulkDelete, apiBankList, apiBankReclassify, apiBankStats } from "../api/bank";
+import { BANK_TAGS, difficultyLabel } from "../utils/difficulty-tags";
 import {
 	BankGenerateDialog,
 	BankImportDialog,
 	BankPreviewDialog,
-	DIFFICULTIES,
 	DifficultyChip,
 	FreestyleChip,
 	formatDuration,
@@ -169,6 +170,21 @@ const QuestionBank = () => {
 		},
 	];
 
+	// Re-tag every stored board against the organiser's difficulty table.
+	const reclassify = async () => {
+		try {
+			const out = await apiBankReclassify();
+			showMessage(
+				tr({ id: "bank.reclassified" }, { updated: out.updated, unchanged: out.unchanged, rest: out.unclassified }),
+				"success",
+				6000,
+			);
+			refetch();
+		} catch (e) {
+			showMessage(getError(e), "error");
+		}
+	};
+
 	if (!allowed) return null;
 
 	return (
@@ -187,6 +203,12 @@ const QuestionBank = () => {
 						label: tr({ id: "bank.import" }),
 						icon: <UploadIcon sx={{ mr: 0.5 }} />,
 						fn: () => setDialog("import"),
+						color: "inherit",
+					},
+					{
+						label: tr({ id: "bank.reclassify" }),
+						icon: <RuleIcon sx={{ mr: 0.5 }} />,
+						fn: reclassify,
 						color: "inherit",
 					},
 				]}
@@ -209,9 +231,9 @@ const QuestionBank = () => {
 						onChange={(e) => setDifficulty(e.target.value)}
 						sx={{ minWidth: 180 }}>
 						<mui.MenuItem value="">{tr({ id: "bank.anyDifficulty" })}</mui.MenuItem>
-						{DIFFICULTIES.map((d) => (
+						{[...new Set([...BANK_TAGS, ...Object.keys(stats)])].map((d) => (
 							<mui.MenuItem key={d} value={d}>
-								{tr({ id: `questions.difficulty.${d}` })}
+								{difficultyLabel(tr, d)}
 							</mui.MenuItem>
 						))}
 					</mui.TextField>
@@ -227,11 +249,7 @@ const QuestionBank = () => {
 							key={key}
 							size="small"
 							variant="outlined"
-							label={`${
-								DIFFICULTIES.includes(key)
-									? tr({ id: `questions.difficulty.${key}` })
-									: key
-							}: ${tr({ id: "bank.statsLine" }, { total: value.total, unused: value.unused })}`}
+							label={`${difficultyLabel(tr, key)}: ${tr({ id: "bank.statsLine" }, { total: value.total, unused: value.unused })}`}
 						/>
 					))}
 				</mui.Stack>
