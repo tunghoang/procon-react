@@ -17,6 +17,7 @@ import ScoreSummary from "./pages/score-summary";
 import RoundStandings from "./pages/round-standings";
 import QuestionBank from "./pages/question-bank";
 import Login from "./pages/login";
+import Tutorials from "./pages/tutorials";
 import NotFound from "./pages/not-found";
 import Forbidden from "./pages/forbidden";
 import Competition from "./pages/user/competition";
@@ -71,6 +72,13 @@ const loginRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/login",
 	component: Login,
+});
+
+// Contestants' guide: public (teams read it before they can sign in).
+const tutorialsRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/tutorials",
+	component: Tutorials,
 });
 
 // Tournament routes
@@ -221,6 +229,7 @@ const indexRoute = createRoute({
 const routeTree = rootRoute.addChildren([
 	indexRoute,
 	loginRoute,
+	tutorialsRoute,
 	tournamentIndexRoute,
 	tournamentDetailRoute,
 	tournamentRoundsRoute,

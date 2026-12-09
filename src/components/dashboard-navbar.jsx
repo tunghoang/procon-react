@@ -17,6 +17,7 @@ import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import VpnKeyIcon from "@mui/icons-material/VpnKey";
 import HttpsIcon from "@mui/icons-material/Https";
 import LockResetIcon from "@mui/icons-material/LockReset";
+import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 
 import { UserCircle as UserCircleIcon } from "../icons/user-circle";
 import { useContext, useState } from "react";
@@ -145,6 +146,15 @@ export const DashboardNavbar = (props) => {
 						<Breadcrumb />
 					</Stack>
 					<Stack direction={"row"} spacing={3} alignItems="center">
+						<Tooltip title={tr({ id: "tutorials.nav" })}>
+							<IconButton
+								aria-label={tr({ id: "tutorials.nav" })}
+								href="/tutorials"
+								target="_blank"
+								rel="noopener">
+								<HelpOutlineIcon />
+							</IconButton>
+						</Tooltip>
 						<Tooltip title={tr({ id: "nav.ping" })}>
 							<IconButton
 								sx={{ ml: 3 }}

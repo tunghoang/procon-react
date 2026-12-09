@@ -143,6 +143,9 @@ const Login = () => {
 							{formatMessage({ id: "Sign In" })}
 						</Button>
 					</Box>
+					<Typography align="center" variant="body2">
+						<a href="/tutorials">{formatMessage({ id: "tutorials.link" })}</a>
+					</Typography>
 				</form>
 			</Container>
 		</Box>
