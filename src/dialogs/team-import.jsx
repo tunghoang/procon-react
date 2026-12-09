@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useIntl } from "react-intl";
 import { api, showMessage } from "../api/commons";
 import { SERVICE_API } from "../config/env";
+import { copyText } from "../utils/commons";
 
 /**
  * "Import teams" (SUPERADMIN ONLY): paste or open a CSV, check it, create every
@@ -237,7 +238,7 @@ const TeamImportDialog = ({ open, close, onDone }) => {
 						<mui.Button
 							startIcon={<ContentCopyIcon />}
 							onClick={() => {
-								navigator.clipboard.writeText(result.csv);
+								copyText(result.csv);
 								showMessage(tr({ id: "common.copied" }), "success");
 							}}
 						>

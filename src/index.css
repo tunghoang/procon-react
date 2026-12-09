@@ -26,6 +26,9 @@ a:active {
 .toastify.on.success {
   background: #484;
 }
+.toastify.on.warning {
+  background: #a60;
+}
 .toastify.on.info {
   background: #448;
 }

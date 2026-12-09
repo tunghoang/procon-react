@@ -14,7 +14,8 @@ import {
 import HexBoard from "../components/procon26/hex-board";
 import { useFetchData } from "../api";
 import Context from "../context";
-import { withZeroSeconds } from "../utils/commons";
+import { withZeroSeconds, copyText } from "../utils/commons";
+import { serverNow } from "../utils/server-clock";
 
 /**
  * Question-bank dialogs (SUPERADMIN): generate a batch, import JSON, preview a
@@ -351,7 +352,7 @@ export const BankPreviewDialog = ({ open, close, bankId }) => {
 								size="small"
 								title={tr({ id: "questions.copyData" })}
 								onClick={() => {
-									navigator.clipboard.writeText(JSON.stringify(board));
+									copyText(JSON.stringify(board));
 									showMessage(tr({ id: "common.copied" }), "success");
 								}}>
 								<ContentCopyIcon fontSize="small" />
@@ -400,7 +401,7 @@ export const CreateFromBankDialog = ({ open, close, onDone }) => {
 	const [namePrefix, setNamePrefix] = useState("");
 	const [nameStart, setNameStart] = useState(1);
 	const [startsAt, setStartsAt] = useState(() =>
-		withZeroSeconds(new Date(Date.now() + 10 * 60 * 1000)),
+		withZeroSeconds(new Date(serverNow() + 10 * 60 * 1000)),
 	);
 	const [gap, setGap] = useState(60);
 	const [selection, setSelection] = useState("");
@@ -423,7 +424,7 @@ export const CreateFromBankDialog = ({ open, close, onDone }) => {
 	useEffect(() => {
 		if (match?.start_time) {
 			const at = new Date(match.start_time);
-			if (at.getTime() > Date.now()) setStartsAt(withZeroSeconds(at));
+			if (at.getTime() > serverNow()) setStartsAt(withZeroSeconds(at));
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [matchId]);

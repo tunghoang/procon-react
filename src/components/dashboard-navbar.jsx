@@ -24,7 +24,7 @@ import { useIntl } from "react-intl";
 import { useNavigate } from "@tanstack/react-router";
 import { Box } from "@mui/system";
 import { api, getError, showMessage } from "../api/commons";
-import { copyText } from "../utils/commons";
+import { copyText, copyTextSilently } from "../utils/commons";
 import { SERVICE_API } from "../config/env";
 import Context from "../context";
 import LanguageTrans from "./language-trans";
@@ -32,6 +32,8 @@ import Logo from "./logo";
 import Breadcrumb from "./breadcrumb";
 import TeamPasswordDialog from "../dialogs/password";
 import { isStaff, isSuperAdmin } from "../utils/roles";
+import { SERVER_CLOCK_WARN_MS, offsetMessage } from "../utils/server-clock";
+import { resyncServerClock, useServerClock } from "../utils/use-server-clock";
 
 // The admin's own password: lib/adminPassword.js on the team-manager refuses
 // anything shorter.
@@ -48,6 +50,9 @@ export const DashboardNavbar = (props) => {
 	const { formatMessage: tr } = useIntl();
 	const navigate = useNavigate();
 	const superAdmin = isSuperAdmin(team);
+	// Every signed-in page measures the server-clock offset once (then every
+	// 5 min), so date defaults and countdowns can use server time.
+	useServerClock();
 	const [dialogName, setDialogName] = useState("");
 	// `current_password` is required by PUT /team/password when an account
 	// changes its OWN password.
@@ -56,16 +61,21 @@ export const DashboardNavbar = (props) => {
 		password: "",
 	});
 
+	// Measures round trip AND clock offset (best of several samples, see
+	// utils/server-clock.js); the old version reported |local - server| as
+	// "ping", which mixed latency with a wrong local clock.
 	const handleCheckTime = async () => {
 		try {
-			const res = await api.get(`${SERVICE_API}/question/time`);
+			const clock = await resyncServerClock();
+			const msg = offsetMessage(clock.offsetMs);
+			const off = Math.abs(clock.offsetMs) >= SERVER_CLOCK_WARN_MS;
 			showMessage(
 				tr(
 					{ id: "nav.pingResult" },
-					{ ms: Math.abs(Date.now() - new Date(res.time)) },
+					{ ms: clock.rttMs, clock: tr({ id: msg.id }, msg.values) },
 				),
-				"success",
-				2000,
+				off ? "warning" : "success",
+				off ? 6000 : 3000,
 			);
 		} catch (e) {
 			showMessage(getError(e), "error");
@@ -146,14 +156,16 @@ export const DashboardNavbar = (props) => {
 						<Tooltip title={tr({ id: "nav.copyToken" })}>
 							<IconButton
 								aria-label={tr({ id: "nav.copyToken" })}
-								onClick={() => {
-									// navigator.clipboard.writeText requires a secure context
-									// (HTTPS/localhost) and silently fails to copy anything
-									// useful over plain HTTP -- go straight to a manual-copy
-									// prompt instead of a clipboard call that may or may not
-									// actually work.
-									const token = localStorage.getItem("token");
-									window.prompt(tr({ id: "nav.copyTokenPrompt" }), token || "");
+								onClick={async () => {
+									// Both: copy straight to the clipboard (Clipboard API, or
+									// the execCommand fallback on plain HTTP), AND show the
+									// token in a prompt for a manual copy in case neither
+									// worked or it is needed elsewhere.
+									const token = localStorage.getItem("token") || "";
+									if (await copyTextSilently(token)) {
+										showMessage(tr({ id: "nav.tokenCopied" }), "success", 2000);
+									}
+									window.prompt(tr({ id: "nav.copyTokenPrompt" }), token);
 								}}>
 								<VpnKeyIcon />
 							</IconButton>

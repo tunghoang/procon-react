@@ -35,7 +35,8 @@ import { useContext, useState, useMemo, useEffect } from "react";
 import Context from "../context";
 import CodeEditor from "../components/code-editor";
 import { generateMap, getDifficulties, getGameError } from "../api/gameService";
-import { withZeroSeconds } from "../utils/commons";
+import { withZeroSeconds, copyText } from "../utils/commons";
+import { serverNow } from "../utils/server-clock";
 import { startLayoutOf, validateInitShape } from "../components/procon26/board-generator";
 import HexBoard from "../components/procon26/hex-board";
 import { isSuperAdmin } from "../utils/roles";
@@ -98,7 +99,7 @@ const QuestionDialog = ({ open, instance, close, save, handleChange }) => {
 		// Truncated to the whole minute: the picker can only edit hours/minutes,
 		// so a stray :47 from `Date.now()` would silently offset the whole match
 		// schedule (see withZeroSeconds).
-		starts_at: withZeroSeconds(new Date(Date.now() + 2 * 60 * 1000)),
+		starts_at: withZeroSeconds(new Date(serverNow() + 2 * 60 * 1000)),
 		// Default the map seed to the current timestamp (ms) so every new
 		// question gets a fresh, unique board without the admin clicking the
 		// dice. Re-seeded each time the dialog opens (below); the dice still
@@ -717,7 +718,7 @@ const QuestionDialog = ({ open, instance, close, save, handleChange }) => {
 														? JSON.stringify(instance.raw_questions)
 														: "";
 													if (text) {
-														navigator.clipboard.writeText(text);
+														copyText(text);
 														showMessage(tr({ id: "common.copied" }), "success");
 													}
 												}}

@@ -30,6 +30,10 @@
  *    to the poll cadence instead of spinning per render.
  */
 
+// Defaults use SERVER time (utils/server-clock.js): the rules compare against
+// the server's own clock, and a contestant's clock may be off.
+import { serverNow } from "./server-clock.js";
+
 /**
  * How early, in seconds, to start asking before the board's publication
  * instant (`startsAt - agent_selection_time_limit`). One poll is 3 s, so this
@@ -48,7 +52,7 @@ export const initialConfigMemo = () => ({ phase: null, fetchedFor: undefined });
  * and a team that cannot see the board is worse than an extra request.
  * Practice configs have no window at all and land here too.
  */
-export const publicationImminent = (teamConfig, nowMs = Date.now()) => {
+export const publicationImminent = (teamConfig, nowMs = serverNow()) => {
 	const startsAt = Number(teamConfig?.startsAt);
 	if (!Number.isFinite(startsAt)) return true;
 	const limitRaw = Number(teamConfig?.agent_selection_time_limit);
@@ -69,7 +73,7 @@ export const planConfigRefetch = ({
 	teamConfig,
 	state,
 	memo,
-	nowMs = Date.now(),
+	nowMs = serverNow(),
 }) => {
 	const previous = memo || initialConfigMemo();
 	const phase = state?.status ?? null;

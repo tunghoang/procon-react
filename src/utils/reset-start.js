@@ -15,6 +15,10 @@
  * Pure: see `reset-start.test.mjs`.
  */
 
+// Defaults use SERVER time (utils/server-clock.js): the rules compare against
+// the server's own clock, and a contestant's clock may be off.
+import { serverNow } from "./server-clock.js";
+
 /** Pre-match window assumed when a board does not declare one. Mirrors the
  *  team-manager's DEFAULT_SELECTION_SECONDS (lib/questionSchedule.js). */
 export const SELECTION_FALLBACK_SECONDS = 60;
@@ -40,7 +44,7 @@ export const selectionSecondsOf = (questionData) => {
 };
 
 /** The earliest Day 1 the server will accept, in epoch SECONDS. */
-export const earliestStartsAt = (limitSeconds, nowMs = Date.now()) =>
+export const earliestStartsAt = (limitSeconds, nowMs = serverNow()) =>
 	Math.floor(nowMs / 1000) + limitSeconds;
 
 /**
@@ -49,7 +53,7 @@ export const earliestStartsAt = (limitSeconds, nowMs = Date.now()) =>
  * `ceil` to the minute guarantees `default >= floor`: rounding up can only
  * ever move the value further into the future.
  */
-export const defaultStartsAt = (limitSeconds, nowMs = Date.now()) => {
+export const defaultStartsAt = (limitSeconds, nowMs = serverNow()) => {
 	const target = earliestStartsAt(limitSeconds, nowMs) + RESET_LEAD_SECONDS;
 	return Math.ceil(target / MINUTE) * MINUTE;
 };
@@ -64,5 +68,5 @@ export const toLocalInput = (epochMs) => {
 };
 
 /** The prefill for the reset dialog's `datetime-local` field. */
-export const defaultStartsAtInput = (limitSeconds, nowMs = Date.now()) =>
+export const defaultStartsAtInput = (limitSeconds, nowMs = serverNow()) =>
 	toLocalInput(defaultStartsAt(limitSeconds, nowMs) * 1000);

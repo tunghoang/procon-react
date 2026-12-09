@@ -9,7 +9,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useIntl } from "react-intl";
 import { useConfirm } from "material-ui-confirm";
 import { useFetchData } from "../api";
-import { getError, showMessage } from "../api/commons";
+import { api, getError, showMessage } from "../api/commons";
+import { SERVICE_API } from "../config/env";
 import {
 	apiCreatePoolMatches,
 	apiDeleteDraw,
@@ -20,6 +21,15 @@ import {
 import { isPlayerAccount } from "../utils/roles";
 import { copySheet, poolSheet } from "../utils/pool-sheet";
 import { pairViolations } from "../utils/school-pairs";
+import { buildGroupStandings } from "../utils/group-standings";
+import { loadStandingsConfig } from "../utils/standings-config";
+import {
+	NATIONAL_FORMAT,
+	describeStep,
+	formatStep,
+	resolveStep,
+	sourceRounds,
+} from "../utils/advance-format";
 
 // Remembered across openings: the header the organiser uses in its own sheet.
 const COPY_HEADER_KEY = "draw.copyHeader";
@@ -88,6 +98,10 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 	const [menu, setMenu] = useState(null); // {anchor, teamId, from}
 	const [template, setTemplate] = useState("Bảng {pool}");
 	const [matchResult, setMatchResult] = useState(null);
+	// The tournament's rounds (by id = creation order): this round's position
+	// picks its step of the fixed format (utils/advance-format.js).
+	const [tourRounds, setTourRounds] = useState([]);
+	const [advanceWarnings, setAdvanceWarnings] = useState([]);
 	const timer = useRef(null);
 
 	const stopReveal = () => {
@@ -126,6 +140,33 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 			stopReveal();
 		};
 	}, [open, round?.id]);
+
+	// The tournament's rounds, for "Xếp theo kết quả". Any failure just leaves
+	// the button hidden.
+	useEffect(() => {
+		if (!open || !round?.id) return undefined;
+		let cancelled = false;
+		setTourRounds([]);
+		setAdvanceWarnings([]);
+		(async () => {
+			try {
+				const me = await api.get(`${SERVICE_API}/round/${round.id}`);
+				if (me?.tournament_id === null || me?.tournament_id === undefined) return;
+				const list = await api.get(`${SERVICE_API}/round`, {
+					params: { eq_tournament_id: me.tournament_id },
+				});
+				const rows = [...(list?.data || list || [])].sort((a, b) => Number(a.id) - Number(b.id));
+				if (!cancelled) setTourRounds(rows);
+			} catch {
+				/* no format button */
+			}
+		})();
+		return () => {
+			cancelled = true;
+		};
+	}, [open, round?.id]);
+	const position = tourRounds.findIndex((r) => Number(r.id) === Number(round?.id)) + 1;
+	const step = position > 0 ? formatStep(NATIONAL_FORMAT, position) : null;
 
 	// Default team selection: the saved draw's teams, else the round's roster.
 	useEffect(() => {
@@ -212,6 +253,62 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 					: getError(e),
 			);
 			if (layout?.pools?.length) setStale(true);
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const problemText = (x) =>
+		tr({ id: `draw.advance.problem.${x.code}` }, { round: x.round, pool: x.pool, rank: x.rank, team: x.team });
+	const warningText = (x) =>
+		tr(
+			{ id: `draw.advance.warn.${x.code}` },
+			{ round: x.round, pool: x.pool, rank: x.rank, teams: (x.teams || []).join(" / ") },
+		);
+
+	/**
+	 * "Xếp theo kết quả": fill this round's pools from the standings of the
+	 * earlier rounds, by the fixed format -- no draw. Ranked exactly like the
+	 * round standings page (same saved scoring knobs).
+	 */
+	const advance = async () => {
+		stopReveal();
+		setBusy(true);
+		setError(null);
+		setMatchResult(null);
+		setAdvanceWarnings([]);
+		try {
+			const cfg = loadStandingsConfig();
+			const sources = new Map();
+			for (const pos of sourceRounds(step)) {
+				const src = tourRounds[pos - 1];
+				if (!src) continue;
+				const data = await api.get(`${SERVICE_API}/round/${src.id}/hexudon-summary`);
+				sources.set(pos, { name: src.name, groups: buildGroupStandings(data, cfg).groups });
+			}
+			const res = resolveStep(step, sources);
+			if (res.problems.length) {
+				setError(res.problems.map(problemText).join(" · "));
+				return;
+			}
+			setLayout({
+				pools: res.pools,
+				order: null,
+				meta: {
+					mode: "advance",
+					format: NATIONAL_FORMAT.id,
+					school_rule: "ignore",
+					spread_schools: false,
+					sources: res.sources,
+				},
+			});
+			setPoolCount(res.pools.length);
+			setShown(Infinity);
+			setStale(false);
+			setDirty(true);
+			setAdvanceWarnings(res.warnings);
+		} catch (e) {
+			setError(getError(e));
 		} finally {
 			setBusy(false);
 		}
@@ -365,6 +462,8 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 	// "spread" draw that had to double a school up).
 	const clashing = useMemo(() => {
 		const out = new Set();
+		// Pools filled from results put whoever qualified together.
+		if (layout?.meta?.mode === "advance") return out;
 		for (const p of layout?.pools || []) {
 			const bySchool = new Map();
 			for (const id of p.team_ids.map(Number)) {
@@ -540,6 +639,40 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 						</mui.Button>
 					</mui.Stack>
 
+					{step && (
+						<mui.Alert
+							severity="info"
+							action={
+								<mui.Button
+									color="inherit"
+									variant="outlined"
+									disabled={busy || revealing}
+									onClick={advance}>
+									{tr({ id: "draw.advance.button" })}
+								</mui.Button>
+							}>
+							<strong>
+								{tr({ id: "draw.advance.title" }, { label: step.label, n: position })}
+							</strong>
+							{describeStep(step).map((d) => (
+								<div key={d.pool}>
+									{tr({ id: "standings.group" }, { g: d.pool })} ← {d.slots.join(", ")}
+								</div>
+							))}
+							<mui.Typography variant="caption" component="div">
+								{tr({ id: "draw.advance.hint" })}
+							</mui.Typography>
+						</mui.Alert>
+					)}
+					{advanceWarnings.length > 0 && layout?.meta?.mode === "advance" && (
+						<mui.Alert severity="warning">
+							{tr({ id: "draw.advance.warnTitle" })}
+							{advanceWarnings.map((w, i) => (
+								<div key={i}>{warningText(w)}</div>
+							))}
+						</mui.Alert>
+					)}
+
 					{schoolRule !== "ignore" && noSchool.length > 0 && (
 						<mui.Alert severity="warning">
 							{tr(
@@ -662,6 +795,8 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 										<mui.Stack spacing={0.5} sx={{ mt: 1 }}>
 											{ids.map((id) => {
 												const isSeeded = (p.seeded_ids || []).some((s) => Number(s) === id);
+												const src = layout.meta?.sources?.[id];
+												const base = schoolOf(id) ? `${teamLabel(id)} · ${schoolOf(id)}` : teamLabel(id);
 												const clash = clashing.has(id) && !revealing;
 												return (
 													<mui.Chip
@@ -678,8 +813,14 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 														}
 														variant={id === lastPlaced ? "filled" : "outlined"}
 														icon={isSeeded ? <StarIcon fontSize="small" /> : undefined}
-														label={
-															schoolOf(id) ? `${teamLabel(id)} · ${schoolOf(id)}` : teamLabel(id)
+														label={src ? `${src.rank}${src.pool}·V${src.round}  ${base}` : base}
+														title={
+															src
+																? tr(
+																		{ id: "draw.advance.source" },
+																		{ rank: src.rank, pool: src.pool, round: src.round_name },
+																	)
+																: undefined
 														}
 														onClick={
 															revealing

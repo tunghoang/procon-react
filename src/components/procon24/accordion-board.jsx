@@ -10,6 +10,7 @@ import { showMessage } from "../../api/commons";
 import GameBoard from "./game-board";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import { copyText } from "../../utils/commons";
 
 const AccordionBoard = ({
   title,
@@ -34,7 +35,7 @@ const AccordionBoard = ({
               size="small"
               onClick={(e) => {
                 e.stopPropagation();
-                navigator.clipboard.writeText(
+                copyText(
                   JSON.stringify(copyContent || board)
                 );
                 showMessage("Copied board to clipboard!", "success", 2000);

@@ -33,15 +33,40 @@ const setLocalStorage = (item, name) => {
 };
 
 const copyText = async (text) => {
+  // Silent copy first (Clipboard API, or execCommand on plain HTTP, where
+  // navigator.clipboard does not exist); the prompt only if both fail.
+  if (await copyTextSilently(text)) return true;
+  try {
+    window.prompt("Copy this text (Ctrl+C, Enter):", text);
+    return true;
+  } catch {
+    console.log("Copy this text (Ctrl+C):", text);
+    return false;
+  }
+};
+
+/**
+ * Copy to the clipboard WITHOUT any prompt: the Clipboard API (HTTPS or
+ * localhost), else the old hidden-textarea + execCommand("copy") route, which
+ * still works on plain HTTP. Resolves true when one of them succeeded.
+ */
+const copyTextSilently = async (text) => {
   try {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
     try {
-      window.prompt("Copy this text (Ctrl+C, Enter):", text);
-      return true;
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(area);
+      return ok;
     } catch {
-      console.log("Copy this text (Ctrl+C):", text);
       return false;
     }
   }
@@ -85,6 +110,7 @@ const formatCountdown = (totalSeconds) => {
 
 export {
   copyText,
+  copyTextSilently,
   formatCountdown,
   formatDateTime,
   roundNumber,

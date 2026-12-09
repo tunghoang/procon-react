@@ -16,11 +16,11 @@ import { debugError } from "../utils/debug";
 import { isSuperAdmin } from "../utils/roles";
 import DrawDialog from "../dialogs/draw";
 import {
-	DEFAULT_CONFIG,
 	buildGroupStandings,
 	coefFor,
 	toCsv,
 } from "../utils/group-standings";
+import { STANDINGS_CFG_KEY, loadStandingsConfig } from "../utils/standings-config";
 
 /**
  * HEXUDON round standings (STAFF: the superadmin sees the whole round, a group
@@ -52,20 +52,9 @@ import {
 
 /** Deliberately slow: see the `inFlight` comment for what one refresh costs. */
 const AUTO_REFRESH_MS = 20000;
-const CFG_KEY = "hexudon.standings.cfg";
-
-const loadConfig = () => {
-	try {
-		const saved = JSON.parse(localStorage.getItem(CFG_KEY) || "{}");
-		return {
-			...DEFAULT_CONFIG,
-			...saved,
-			coefs: Array.isArray(saved.coefs) ? saved.coefs : DEFAULT_CONFIG.coefs,
-		};
-	} catch {
-		return { ...DEFAULT_CONFIG };
-	}
-};
+// Saved knobs, shared with the draw dialog's "Xếp theo kết quả".
+const CFG_KEY = STANDINGS_CFG_KEY;
+const loadConfig = loadStandingsConfig;
 
 const fmt = (n) => (Math.round(n * 100) / 100).toString();
 

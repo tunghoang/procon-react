@@ -40,6 +40,8 @@ import ReplayDialog from "./replay-dialog";
 import GameConfigDialog from "./game-config-dialog";
 import LoadingPage from "../loading-page";
 import { isStaff } from "../../utils/roles";
+import { serverOffsetMs } from "../../utils/server-clock";
+import { useServerClock } from "../../utils/use-server-clock";
 
 const POLL_MS = 3000;
 // A finished match never changes again: keep a tab open on the final standings
@@ -112,6 +114,9 @@ const GamePlay = ({ gameId, mapConfigOverride = null }) => {
 	const isAdmin = isStaff(decodedTeam);
 	const ownTeamId = decodedTeam?.id !== undefined ? String(decodedTeam.id) : null;
 
+	// Measures (and keeps fresh) this machine's offset from the server clock;
+	// the re-render on a new measurement re-anchors the startsAt fallback below.
+	useServerClock();
 	const [questionConfig, setQuestionConfig] = useState(null); // parsed question_data
 	const [matchId, setMatchId] = useState(null); // the question's match, for the roster
 	// {teamId: name} from the match roster, so standings and the spectator list
@@ -372,11 +377,12 @@ const GamePlay = ({ gameId, mapConfigOverride = null }) => {
 	// when Day 1 opens. The old fallback added the limit instead of subtracting
 	// it, so a service that didn't send selection_deadline_in showed a window
 	// running N seconds past the moment the engine had already closed it.
+	// startsAt is SERVER epoch seconds; the countdown runs on this machine's
+	// clock, so shift it by the measured offset (utils/server-clock.js).
+	const configStartsAt = questionConfig?.startsAt ?? mapConfig?.startsAt ?? null;
 	const selectionEndsAt =
 		selectionDeadlineAt ??
-		questionConfig?.startsAt ??
-		mapConfig?.startsAt ??
-		null;
+		(configStartsAt !== null ? configStartsAt - serverOffsetMs() / 1000 : null);
 	// Read per poll, not per second: a 1 s tick in GamePlay would re-render the
 	// whole board (CountdownChip is a separate component for exactly that
 	// reason). Worst case the picker unlocks one poll late; the engine is the

@@ -21,6 +21,7 @@ import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import { IconButton, Tooltip } from "@mui/material";
 import { showMessage } from "../../api/commons";
+import { copyTextSilently } from "../../utils/commons";
 
 
 const UserQuestion = () => {
@@ -120,15 +121,18 @@ const UserQuestion = () => {
 												size="small"
 												onClick={(e) => {
 													e.stopPropagation();
-													try {
-														navigator.clipboard.writeText(question.id);
-														showMessage(tr({ id: "questions.idCopied" }), "success");
-													} catch (err) {
-														window.prompt(
-															tr({ id: "questions.copyIdPrompt" }),
-															question.id,
-														);
-													}
+													// navigator.clipboard does not exist on plain HTTP:
+													// copyTextSilently falls back to execCommand.
+													copyTextSilently(question.id).then((ok) => {
+														if (ok) {
+															showMessage(tr({ id: "questions.idCopied" }), "success");
+														} else {
+															window.prompt(
+																tr({ id: "questions.copyIdPrompt" }),
+																question.id,
+															);
+														}
+													});
 												}}
 												sx={{ ml: 0.5 }}
 											>

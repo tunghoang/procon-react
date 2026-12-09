@@ -32,6 +32,7 @@ import {
 	earliestStartsAt,
 	selectionSecondsOf,
 } from "../utils/reset-start";
+import { copyText } from "../utils/commons";
 
 const Questions = () => {
 	const routeParams = useParams({ strict: false });
@@ -976,7 +977,7 @@ const Questions = () => {
 						<mui.Button
 							startIcon={<ContentCopyIcon />}
 							onClick={() => {
-								navigator.clipboard.writeText(
+								copyText(
 									JSON.stringify(optimalAnswersDialog.moves),
 								);
 								showMessage(tr({ id: "common.copied" }), "success");
