@@ -39,10 +39,14 @@ export const ruleSlots = (rule) =>
 /** [{pool, rules}] -> a step {label, pools: [{pool, slots}]}. */
 export const stepFromRules = (label, poolRules) => ({
 	label,
-	pools: (poolRules || []).map((p) => ({ pool: p.pool, slots: (p.rules || []).flatMap(ruleSlots) })),
+	pools: (poolRules || []).map((p) => ({ pool: String(p.pool ?? "").trim(), slots: (p.rules || []).flatMap(ruleSlots) })),
 });
 
-/** The organiser's sheet as editable rows, by round position. */
+/**
+ * The organiser's sheet as editable rows, by round position. REFERENCE ONLY
+ * (tests, docs): the form is never pre-filled from it -- the admin builds every
+ * round's pools, since a contest may not have pools E/F etc. (2026-12-10).
+ */
 const NATIONAL_RULES = {
 	2: {
 		label: "Vòng vớt",
@@ -71,22 +75,6 @@ export const NATIONAL_FORMAT = Object.freeze({
 	),
 });
 
-/**
- * The rows the form starts from for the round at `position`: the organiser's
- * sheet when it has that step, else one empty-ish pool reading the previous
- * round (ranks 1-2 of its pool A). null for the first round (it is drawn).
- */
-export const defaultRules = (position) => {
-	if (!(position > 1)) return null;
-	const st = NATIONAL_RULES[position];
-	if (st) return JSON.parse(JSON.stringify(st.pools));
-	return [{ pool: "A", rules: [{ round: position - 1, pools: ["A"], from: 1, to: 2 }] }];
-};
-
-/** Is `poolRules` exactly the organiser's sheet for `position`? */
-export const isDefaultRules = (position, poolRules) =>
-	JSON.stringify(defaultRules(position)) === JSON.stringify(poolRules);
-
 /** The next free pool letter (A, B, ... Z, then A2...). */
 export const nextPoolLabel = (poolRules) => {
 	const used = new Set((poolRules || []).map((p) => String(p.pool).toUpperCase()));
@@ -99,13 +87,21 @@ export const nextPoolLabel = (poolRules) => {
 
 /**
  * Form errors before anything is fetched: [{code, pool, row?}] with code
- * "noPools" (no pool at all), "empty" (a pool with no source), "round" (source
+ * "noPools" (no pool at all), "label" (a pool without a name), "dupLabel" (two
+ * pools with the same name), "empty" (a pool with no source), "round" (source
  * round not before this one), "pools" (no pool ticked), "ranks" (from/to not
  * 1 <= from <= to).
  */
 export const validateRules = (poolRules, position) => {
 	const errors = [];
 	if (!(poolRules || []).length) errors.push({ code: "noPools" });
+	const seen = new Set();
+	(poolRules || []).forEach((p, i) => {
+		const name = String(p.pool ?? "").trim().toUpperCase();
+		if (!name) errors.push({ code: "label", index: i + 1 });
+		else if (seen.has(name)) errors.push({ code: "dupLabel", pool: p.pool });
+		seen.add(name);
+	});
 	for (const p of poolRules || []) {
 		if (!(p.rules || []).length) errors.push({ code: "empty", pool: p.pool });
 		(p.rules || []).forEach((r, i) => {

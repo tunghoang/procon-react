@@ -25,17 +25,13 @@ import { pairViolations } from "../utils/school-pairs";
 import { buildGroupStandings } from "../utils/group-standings";
 import { loadStandingsConfig } from "../utils/standings-config";
 import {
-	NATIONAL_FORMAT,
-	defaultRules,
 	describeStep,
-	isDefaultRules,
 	resolveStep,
 	sourceRounds,
 	stepFromRules,
 	validateRules,
 } from "../utils/advance-format";
 import AdvanceForm from "./advance-form";
-import RestartAltIcon from "@mui/icons-material/RestartAlt";
 
 // Remembered across openings: the header the organiser uses in its own sheet.
 const COPY_HEADER_KEY = "draw.copyHeader";
@@ -182,8 +178,8 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 	}, [open, round?.id]);
 	const position = tourRounds.findIndex((r) => Number(r.id) === Number(round?.id)) + 1;
 	// Any round after the first can be filled from results. The form starts
-	// from the organiser's sheet (or the last rows used for this round on this
-	// browser) and may be edited freely.
+	// EMPTY (or from the last rows used for this round on this browser): the
+	// admin builds the pools, nothing is pre-filled from the organiser's sheet.
 	const canAdvance = position > 1;
 	const rulesKey = round?.id ? `hexudon.advance.rules.${round.id}` : null;
 	useEffect(() => {
@@ -197,7 +193,7 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 		} catch {
 			kept = null;
 		}
-		setRules(Array.isArray(kept) && kept.length ? kept : defaultRules(position));
+		setRules(Array.isArray(kept) ? kept : []);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [open, round?.id, position]);
 	const updateRules = (next) => {
@@ -208,17 +204,8 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 			/* not remembered */
 		}
 	};
-	const resetRules = () => {
-		setRules(defaultRules(position));
-		try {
-			localStorage.removeItem(rulesKey);
-		} catch {
-			/* nothing kept */
-		}
-	};
 	const step = canAdvance && rules ? stepFromRules(round?.name || "", rules) : null;
 	const ruleErrors = step ? validateRules(rules, position) : [];
-	const customRules = step ? !isDefaultRules(position, rules) : false;
 	const totalSlots = step ? step.pools.reduce((n, p) => n + p.slots.length, 0) : 0;
 	// Pool letters of the earlier rounds' saved draws, for the form's toggles.
 	useEffect(() => {
@@ -353,7 +340,7 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 			{ id: `draw.advance.problem.${x.code}` },
 			{ round: roundLabel(x.round), pool: x.pool, rank: x.rank, team: x.team },
 		);
-	const ruleErrorText = (x) => tr({ id: `draw.form.err.${x.code}` }, { pool: x.pool, row: x.row });
+	const ruleErrorText = (x) => tr({ id: `draw.form.err.${x.code}` }, { pool: x.pool, row: x.row, index: x.index });
 	const warningText = (x) =>
 		tr(
 			{ id: `draw.advance.warn.${x.code}` },
@@ -395,7 +382,7 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 				order: null,
 				meta: {
 					mode: "advance",
-					format: customRules ? "custom" : NATIONAL_FORMAT.id,
+					format: "custom",
 					school_rule: "ignore",
 					spread_schools: false,
 					sources: res.sources,
@@ -806,18 +793,8 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 						<mui.Stack direction="row" spacing={2} alignItems="center" useFlexGap flexWrap="wrap">
 							<mui.Typography variant="body2" color="text.secondary">
 								{tr({ id: "draw.form.total" }, { n: totalSlots, p: step.pools.length })}
-								{customRules ? ` · ${tr({ id: "draw.form.custom" })}` : ""}
 							</mui.Typography>
 							<mui.Box sx={{ flex: 1 }} />
-							{customRules && defaultRules(position) && (
-								<mui.Button
-									size="small"
-									startIcon={<RestartAltIcon />}
-									disabled={busy || revealing}
-									onClick={resetRules}>
-									{tr({ id: "draw.form.reset" })}
-								</mui.Button>
-							)}
 							<mui.Button
 								variant="contained"
 								startIcon={<EmojiEventsIcon />}

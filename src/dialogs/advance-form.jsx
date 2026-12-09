@@ -4,9 +4,6 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { useIntl } from "react-intl";
 import { nextPoolLabel, ruleSlots } from "../utils/advance-format";
 
-/** Pool letters offered when a source round has no saved draw yet. */
-const FALLBACK_POOLS = ["A", "B", "C", "D", "E", "F"];
-
 /**
  * The "Xếp theo kết quả" dynamic form: one block per new pool, one row per
  * source = "ranks from..to of these pools of that earlier round". Pure UI over
@@ -16,14 +13,21 @@ const FALLBACK_POOLS = ["A", "B", "C", "D", "E", "F"];
  * @param position   this round's position in the tournament (rows may only
  *                   read rounds 1..position-1)
  * @param tourRounds the tournament's rounds by position (index 0 = round 1)
- * @param srcPools   {position: ["A", "B"...]} pool letters of each earlier
- *                   round's saved draw
+ * @param srcPools   {position: ["A", "B"...]} pool labels of each earlier
+ *                   round's saved draw (missing = still loading, [] = no draw).
+ *                   Only these are offered -- no fixed A-F list.
  */
 const AdvanceForm = ({ rules, onChange, position, tourRounds, srcPools, disabled }) => {
 	const { formatMessage: tr } = useIntl();
 	const earlier = Array.from({ length: Math.max(0, position - 1) }, (_, i) => i + 1);
 	const roundName = (pos) => tourRounds[pos - 1]?.name || tr({ id: "draw.advance.roundN" }, { n: pos });
-	const poolsOf = (pos) => (srcPools[pos]?.length ? srcPools[pos] : FALLBACK_POOLS);
+	const poolsOf = (pos) => srcPools[pos] || [];
+	// The real pools of the source round, plus any ticked pool it does not have
+	// (left from an older form) so the admin can see and untick it.
+	const offered = (r) => {
+		const real = poolsOf(Number(r.round));
+		return [...real, ...(r.pools || []).filter((l) => !real.includes(l))];
+	};
 
 	const setPool = (pi, patch) => onChange(rules.map((p, i) => (i === pi ? { ...p, ...patch } : p)));
 	const setRow = (pi, ri, patch) =>
@@ -45,9 +49,16 @@ const AdvanceForm = ({ rules, onChange, position, tourRounds, srcPools, disabled
 				return (
 					<mui.Paper key={pi} variant="outlined" sx={{ p: 1.5 }}>
 						<mui.Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
-							<mui.Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-								{tr({ id: "standings.group" }, { g: p.pool })}
-							</mui.Typography>
+							<mui.TextField
+								size="small"
+								label={tr({ id: "draw.form.poolName" })}
+								value={p.pool}
+								disabled={disabled}
+								error={!String(p.pool ?? "").trim()}
+								onChange={(e) => setPool(pi, { pool: e.target.value })}
+								inputProps={{ maxLength: 20 }}
+								sx={{ width: 130 }}
+							/>
 							<mui.Chip size="small" label={tr({ id: "draw.form.count" }, { n: count })} />
 							<mui.Box sx={{ flex: 1 }} />
 							<mui.Tooltip title={tr({ id: "draw.form.removePool" })}>
@@ -81,19 +92,33 @@ const AdvanceForm = ({ rules, onChange, position, tourRounds, srcPools, disabled
 										value={r.pools}
 										disabled={disabled}
 										onChange={(e, v) => {
-											const order = poolsOf(Number(r.round));
+											const order = offered(r);
 											setRow(pi, ri, { pools: [...v].sort((a, b) => order.indexOf(a) - order.indexOf(b)) });
 										}}
 										aria-label={tr({ id: "draw.form.pools" })}>
-										{poolsOf(Number(r.round)).map((l) => (
-											<mui.ToggleButton
-												key={l}
-												value={l}
-												sx={{ px: 1.5, py: 0.5, "&.Mui-selected": { fontWeight: 700 } }}>
-												{l}
-											</mui.ToggleButton>
-										))}
+										{offered(r).map((l) => {
+											const missing = !poolsOf(Number(r.round)).includes(l);
+											return (
+												<mui.ToggleButton
+													key={l}
+													value={l}
+													title={missing ? tr({ id: "draw.form.missingPool" }) : undefined}
+													sx={{
+														px: 1.5,
+														py: 0.5,
+														"&.Mui-selected": { fontWeight: 700 },
+														...(missing && { color: "error.main", textDecoration: "line-through" }),
+													}}>
+													{l}
+												</mui.ToggleButton>
+											);
+										})}
 									</mui.ToggleButtonGroup>
+									{srcPools[Number(r.round)] && !poolsOf(Number(r.round)).length && (
+										<mui.Typography variant="body2" color="warning.main">
+											{tr({ id: "draw.form.noSourcePools" })}
+										</mui.Typography>
+									)}
 									<mui.TextField
 										size="small"
 										type="number"
