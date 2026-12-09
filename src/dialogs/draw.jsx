@@ -35,6 +35,18 @@ import AdvanceForm from "./advance-form";
 
 // Remembered across openings: the header the organiser uses in its own sheet.
 const COPY_HEADER_KEY = "draw.copyHeader";
+// "Xếp theo kết quả" rows remembered per round. v2 (2026-12-10): forms saved
+// before the no-defaults change (prefix without ".v2.") are dropped once, on
+// every browser, so no round reopens with the old organiser-sheet rows.
+const RULES_PREFIX = "hexudon.advance.rules.v2.";
+const OLD_RULES_PREFIX = "hexudon.advance.rules.";
+try {
+	Object.keys(localStorage)
+		.filter((k) => k.startsWith(OLD_RULES_PREFIX) && !k.startsWith(RULES_PREFIX))
+		.forEach((k) => localStorage.removeItem(k));
+} catch {
+	/* storage unavailable */
+}
 
 /**
  * "Bốc thăm chia bảng" for one round (SUPERADMIN). Draw on the server (seeded,
@@ -181,7 +193,7 @@ const DrawDialog = ({ open, close, round, onSaved }) => {
 	// EMPTY (or from the last rows used for this round on this browser): the
 	// admin builds the pools, nothing is pre-filled from the organiser's sheet.
 	const canAdvance = position > 1;
-	const rulesKey = round?.id ? `hexudon.advance.rules.${round.id}` : null;
+	const rulesKey = round?.id ? `${RULES_PREFIX}${round.id}` : null;
 	useEffect(() => {
 		if (!open || !canAdvance) {
 			setRules(null);
