@@ -4,16 +4,16 @@ What to do and know before the contest. If anything goes wrong, tell the organis
 
 ## 1. Network (DHCP)
 
-- Plug in the organisers' network cable. Your machine gets an IP like `172.26.x.x` automatically.
-- The contest network has **no internet** and **no gateway**. This is intended, not a fault.
-- Do not set a static IP. Do not use Wi-Fi, 4G or any other network during the contest. Turn off VPNs and proxies.
-- No IP? Unplug and replug the cable, or:
+> Note: the contest environment has no internet; teams may only use the organisers' LAN. Do not use Wi-Fi, 4G or any other network during the contest. Turn off VPNs and proxies.
+
+- Plug in the organisers' network cable. Check that your machine got an IP like `172.26.x.x`.
+- No IP yet? Unplug and replug the cable, or run these commands to get an IP from DHCP again:
   - Windows: `ipconfig /release` then `ipconfig /renew`
   - Linux: `sudo nmcli networking off && sudo nmcli networking on`
 
 ## 2. DNS
 
-- Keep DNS automatic (you get `172.26.0.1` from DHCP). Do not set `8.8.8.8` or `1.1.1.1`: only the organisers' DNS server answers for the system's name.
+- Keep DNS automatic (you get `172.26.0.1` from DHCP). Do not set `8.8.8.8` or `1.1.1.1` yourself, or you will not be able to reach the system.
 - Check; the answer must be `172.26.0.1`:
   - Windows: `nslookup procon26.vku.edu`
   - Linux: `getent hosts procon26.vku.edu` (or `resolvectl query procon26.vku.edu`)
@@ -22,7 +22,7 @@ What to do and know before the contest. If anything goes wrong, tell the organis
 
 - Website: [https://procon26.vku.edu](https://procon26.vku.edu)
 - Game API: `https://procon26.vku.edu/api/...`. Docs: [/docs](/docs), and [/docs.json](/docs.json) (OpenAPI).
-- API auth: header `Authorization: Bearer <token>`. Sign in to the website, then click the key button in the top bar to copy your token (valid 7 days). Do not share it with other teams.
+- API auth: header `Authorization: Bearer <token>`. Sign in to the website, then click the key button in the top bar to copy your token (valid 7 days). Note: do not share your token with other teams.
 
 ## 4. HTTPS certificate
 
@@ -30,13 +30,13 @@ The system uses a **self-signed certificate**, so browsers warn "Your connection
 
 To remove the warning (optional): download [procon26-ca.crt](http://procon26.vku.edu/procon26-ca.crt), then install it as follows.
 
-- **Windows** (as Administrator; covers Chrome, Edge, Firefox):
+- **Windows** (run as Administrator):
 
 ```bat
 certutil -addstore -f Root procon26-ca.crt
 ```
 
-- **Linux** (Ubuntu/Debian; covers curl and the system):
+- **Linux** (Ubuntu/Debian):
 
 ```bash
 curl -o procon26-ca.crt http://procon26.vku.edu/procon26-ca.crt
@@ -61,7 +61,7 @@ Python `requests` does not use the system certificate store, so it still needs `
 
 ## 5. Time sync
 
-Your clock must match the server. If it is hours off, HTTPS fails with a date error, because the certificate is only valid for 12 hours and is renewed continuously. Point your machine's time server at the organisers' server:
+Your machine's clock must match the server; otherwise it is the team's own responsibility. Point your machine's time server at the organisers' server:
 
 - **Windows:** download and run [timesync.cmd](/timesync.cmd). If SmartScreen appears, click More info → Run anyway, then allow Administrator rights. The script prints the offset, which should be close to `0s`.
 - **Windows (by hand):** Control Panel → Date and Time → Internet Time → Change settings → Server: `procon26.vku.edu` → Update now.
@@ -85,11 +85,11 @@ sudo sh timesync.sh
 
 - Only the **last valid submission** of each day counts.
 - In-match countdowns follow the server's clock, not yours.
-- The API is rate-limited. On a `429`, wait for the `Retry-After` header before calling again; do not retry in a tight loop.
+- The API is rate-limited. On a `429`, wait for the `Retry-After` header before calling again; do not send calls in a burst.
 
 ## 7. Quick checks when something fails
 
 1. Do you have a `172.26.x.x` IP? Windows: `ipconfig`. Linux: `ip -4 addr`.
 2. Does `procon26.vku.edu` return `172.26.0.1`? (see section 2)
 3. Clock: run `timesync.cmd` (Windows) or `sudo sh timesync.sh` (Linux) again.
-4. Still failing: tell the organisers and include a screenshot.
+4. Still failing: contact the organisers.
