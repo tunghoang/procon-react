@@ -233,10 +233,17 @@ const RoundStandings = () => {
 		inFlight.current = true;
 		if (!background) setLoading(true);
 		try {
-			const next = await api.get(
-				`${SERVICE_API}/round/${roundId}/hexudon-summary`,
-			);
-			setData(next);
+			// The round's matches with their teams travel along: a round built by
+			// hand (no draw) shows one table per match, even before any question.
+			const [next, matchList] = await Promise.all([
+				api.get(`${SERVICE_API}/round/${roundId}/hexudon-summary`),
+				api.get(`${SERVICE_API}/match`, { params: { eq_round_id: roundId } }).catch(() => null),
+			]);
+			const list = Array.isArray(matchList) ? matchList : matchList?.data || [];
+			setData({
+				...next,
+				match_rosters: list.map((m) => ({ match_id: m.id, match_name: m.name, teams: m.teams || [] })),
+			});
 			setError(null);
 			setLastUpdated(new Date());
 		} catch (e) {

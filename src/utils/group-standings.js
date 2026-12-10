@@ -33,6 +33,12 @@
  * and a drawn team that is on none of its pool's question rosters (taken out
  * of the match by hand) is no longer listed once the pool has questions.
  *
+ * Rounds built BY HAND (no draw, matches created and filled manually): when
+ * `data.match_rosters` is given ([{match_id, match_name, teams: [{id, name}]}],
+ * from GET /match?eq_round_id=) and the round has no draw, every match becomes
+ * a pool named after it ("Bảng A" -> "A"), so each match shows its table with
+ * all its teams before any question exists.
+ *
  * Input is the team-manager's `/round/:id/hexudon-summary` response. Positions
  * are the backend's (numbered among the teams that actually competed, absentees
  * on the roster take the match's last position), not the engine's raw index.
@@ -138,6 +144,31 @@ export const rowsWithinPool = (rows, poolTeamIds) => {
 	});
 };
 
+/** "Bảng A" / "bang a" / "Pool A" / "Group A" -> "A"; anything else as typed. */
+export const poolLabelFromMatchName = (name) =>
+	String(name ?? "")
+		.trim()
+		.replace(/^(bảng|bang|pool|group)\s+/i, "")
+		.trim();
+
+/**
+ * A hand-made round's matches as draw-like pools: [{pool, team_ids, teams}],
+ * one per match that has teams; a label used twice gets the match id appended.
+ */
+export const poolsFromMatches = (rosters) => {
+	const out = [];
+	const seen = new Set();
+	for (const m of rosters || []) {
+		const teams = (m.teams || []).map((t) => ({ team_id: String(t.id ?? t.team_id), team_name: t.name ?? t.team_name }));
+		if (!teams.length) continue;
+		let label = poolLabelFromMatchName(m.match_name ?? m.name) || `#${m.match_id ?? m.id}`;
+		if (seen.has(label.toUpperCase())) label = `${label} (${m.match_id ?? m.id})`;
+		seen.add(label.toUpperCase());
+		out.push({ pool: label, match_id: String(m.match_id ?? m.id), team_ids: teams.map((t) => t.team_id), teams });
+	}
+	return out;
+};
+
 /** Letter labels sort A..Z then AA.. (not A, AA, B); anything else alphabetically. */
 const LETTERS = /^[A-Z]+$/;
 const groupOrder = (a, b) =>
@@ -157,9 +188,12 @@ export const buildGroupStandings = (data, config = DEFAULT_CONFIG) => {
 	const names = new Map(
 		(data?.teams || []).map((t) => [String(t.team_id), t.team_name]),
 	);
-	// The round's draw, if any: pool label -> its team ids.
+	// The round's draw, if any: pool label -> its team ids. Without a draw, the
+	// round's hand-made matches stand in for it (see the header).
+	const drawPools = data?.pools?.length ? data.pools : poolsFromMatches(data?.match_rosters);
+	const fromMatches = !data?.pools?.length && drawPools.length > 0;
 	const pools = new Map();
-	for (const pool of data?.pools || []) {
+	for (const pool of drawPools) {
 		const label = String(pool.pool).toUpperCase();
 		pools.set(label, new Set((pool.team_ids || []).map(String)));
 		for (const t of pool.teams || []) {
@@ -167,9 +201,23 @@ export const buildGroupStandings = (data, config = DEFAULT_CONFIG) => {
 		}
 	}
 	const tagged = classify(data?.matches || []);
+	// A hand-made round: a question belongs to ITS match's table (teams may sit
+	// in several matches, so "the pools it touches" would cross-count).
+	if (fromMatches) {
+		const labelOfMatch = new Map(drawPools.map((p) => [p.match_id, String(p.pool).toUpperCase()]));
+		for (const q of tagged) {
+			const label = labelOfMatch.get(String(q.match_id));
+			if (label && q.source !== "pool") {
+				q.group = label;
+				q.source = "pool";
+			}
+		}
+	}
 
 	// Hand edits: move each team to the one pool whose questions it plays.
-	if (pools.size) {
+	// (Not for pools made from match rosters: those ARE the rosters, and a team
+	// may rightly sit in several of them.)
+	if (pools.size && !fromMatches) {
 		const poolOf = (id) => {
 			for (const [label, ids] of pools) if (ids.has(id)) return label;
 			return null;
@@ -211,7 +259,11 @@ export const buildGroupStandings = (data, config = DEFAULT_CONFIG) => {
 				group: label,
 				fromName,
 				source,
-				fromDraw: !!drawnTeams,
+				// `pooled`: listed by the draw (or a hand-made match), so only
+				// its own teams count; `fromDraw` is the display flag.
+				pooled: !!drawnTeams,
+				fromDraw: !!drawnTeams && !fromMatches,
+				fromMatch: !!drawnTeams && fromMatches,
 				questions: [],
 				// A drawn pool lists exactly its drawn teams, played or not.
 				teamIds: new Set(drawnTeams || []),
@@ -244,7 +296,7 @@ export const buildGroupStandings = (data, config = DEFAULT_CONFIG) => {
 			}
 		}
 		const g = groupFor(q.group, q.fromName, q.source);
-		if (g.fromDraw) {
+		if (g.pooled) {
 			// Only the pool's own teams count, positions among them.
 			g.questions.push({ ...q, rows: rowsWithinPool(q.rows, pools.get(q.group)) });
 		} else {
@@ -255,7 +307,7 @@ export const buildGroupStandings = (data, config = DEFAULT_CONFIG) => {
 
 	// A drawn team on none of its pool's question rosters was taken out by hand.
 	for (const g of groups.values()) {
-		if (!g.fromDraw || !g.questions.length) continue;
+		if (!g.pooled || !g.questions.length) continue;
 		const onRoster = new Set();
 		for (const q of g.questions) for (const row of q.rows || []) onRoster.add(String(row.team_id));
 		g.teamIds = new Set([...g.teamIds].filter((id) => onRoster.has(id)));
@@ -325,6 +377,7 @@ export const buildGroupStandings = (data, config = DEFAULT_CONFIG) => {
 			group: g.group,
 			fromName: g.fromName,
 			fromDraw: g.fromDraw,
+			fromMatch: !!g.fromMatch,
 			source: g.source,
 			scaleTop,
 			columns,

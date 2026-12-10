@@ -305,3 +305,66 @@ console.log("group-standings: all assertions passed");
 	assert.equal(t5.cells.b2.position, 2);
 	console.log("group-standings hand-edited rosters: ok");
 }
+
+// A round built by hand: no draw, two matches "Bảng A" / "Bảng B" with teams,
+// only Bảng A has a question yet. Both pools are listed with all their teams.
+{
+	const { buildGroupStandings: build, poolLabelFromMatchName } = await import("./group-standings.js");
+	assert.equal(poolLabelFromMatchName("Bảng A"), "A");
+	assert.equal(poolLabelFromMatchName("Chung kết"), "Chung kết");
+	const row = (id, position) => ({ team_id: id, position, competed: true });
+	const data = {
+		teams: [{ team_id: "1", team_name: "T1" }, { team_id: "2", team_name: "T2" }],
+		pools: [],
+		match_rosters: [
+			{ match_id: 18, match_name: "Bảng A", teams: [{ id: 1, name: "T1" }, { id: 2, name: "T2" }] },
+			{ match_id: 19, match_name: "Bảng B", teams: [{ id: 3, name: "T3" }, { id: 4, name: "T4" }, { id: 5, name: "T5" }] },
+		],
+		matches: [
+			{ question_id: "a1", question_name: "1", question_order: 1, match_id: 18, match_name: "Bảng A",
+				rows: [row(2, 1), row(1, 2)] },
+		],
+	};
+	const res = build(data, { coefs: [1], scale: "group", dnp: "zero" });
+	const g = Object.fromEntries(res.groups.map((x) => [x.group, x]));
+	assert.deepEqual(Object.keys(g), ["A", "B"]);
+	assert.equal(g.A.fromDraw, false);
+	assert.equal(g.A.fromMatch, true);
+	assert.deepEqual(g.A.teams.map((t) => [t.team_name, t.total]), [["T2", 2], ["T1", 1]]);
+	assert.deepEqual(g.B.teams.map((t) => t.team_name), ["T3", "T4", "T5"]);
+	assert.equal(g.B.columns.length, 0);
+	// The same team in two hand-made matches: each question stays in its match.
+	const shared = build({
+		teams: [],
+		pools: [],
+		match_rosters: [
+			{ match_id: 1, match_name: "Q01", teams: [{ id: 1, name: "T1" }, { id: 2, name: "T2" }] },
+			{ match_id: 2, match_name: "Q02", teams: [{ id: 1, name: "T1" }, { id: 3, name: "T3" }] },
+		],
+		matches: [
+			{ question_id: "x", question_name: "1", question_order: 1, match_id: 1, match_name: "Q01", rows: [row(1, 1), row(2, 2)] },
+			{ question_id: "y", question_name: "1", question_order: 1, match_id: 2, match_name: "Q02", rows: [row(3, 1), row(1, 2)] },
+		],
+	}, { coefs: [1], scale: "group", dnp: "zero" });
+	const sg = Object.fromEntries(shared.groups.map((x) => [x.group, x]));
+	assert.deepEqual(sg.Q01.columns.map((c) => c.question_id), ["x"]);
+	assert.deepEqual(sg.Q02.columns.map((c) => c.question_id), ["y"]);
+	assert.deepEqual(sg.Q02.teams.map((t) => t.team_name), ["T3", "T1"]);
+	// A match with no scored question still lists its teams, even if they also
+	// play another match.
+	const idle = build({
+		teams: [], pools: [],
+		match_rosters: [
+			{ match_id: 1, match_name: "Practice", teams: [{ id: 1, name: "T1" }, { id: 2, name: "T2" }] },
+			{ match_id: 2, match_name: "Loop", teams: [{ id: 1, name: "T1" }, { id: 2, name: "T2" }] },
+		],
+		matches: [{ question_id: "z", question_name: "1", question_order: 1, match_id: 2, match_name: "Loop", rows: [row(1, 1), row(2, 2)] }],
+	}, { coefs: [1], scale: "group", dnp: "zero" });
+	const ig = Object.fromEntries(idle.groups.map((x) => [x.group, x]));
+	assert.equal(ig.PRACTICE.teams.length, 2);
+	assert.equal(ig.LOOP.teams.length, 2);
+	// With a real draw, match rosters are ignored.
+	const drawn = build({ ...data, pools: [{ pool: "X", team_ids: ["1", "2"] }] }, { coefs: [1], scale: "group", dnp: "zero" });
+	assert.deepEqual(drawn.groups.map((x) => x.group), ["X"]);
+	console.log("group-standings hand-made round from match rosters: ok");
+}
