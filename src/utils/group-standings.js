@@ -26,6 +26,13 @@
  * match for the whole draw then still fills the pool tables; only teams outside
  * every pool stay under the match's own name. Without a draw nothing changes.
  *
+ * Hand edits after the draw: the MATCH ROSTERS win over the saved draw. A team
+ * that plays the questions of exactly one pool (a pool-named question, or an
+ * ungrouped one whose drawn teams all sit in that pool) belongs to that pool,
+ * even if it was drawn elsewhere or not at all (added to the match by hand);
+ * and a drawn team that is on none of its pool's question rosters (taken out
+ * of the match by hand) is no longer listed once the pool has questions.
+ *
  * Input is the team-manager's `/round/:id/hexudon-summary` response. Positions
  * are the backend's (numbered among the teams that actually competed, absentees
  * on the roster take the match's last position), not the engine's raw index.
@@ -161,6 +168,41 @@ export const buildGroupStandings = (data, config = DEFAULT_CONFIG) => {
 	}
 	const tagged = classify(data?.matches || []);
 
+	// Hand edits: move each team to the one pool whose questions it plays.
+	if (pools.size) {
+		const poolOf = (id) => {
+			for (const [label, ids] of pools) if (ids.has(id)) return label;
+			return null;
+		};
+		// The single pool a question belongs to, or null (none / several).
+		const targetOf = (q) => {
+			if (q.source !== "match") return pools.has(q.group) ? q.group : null;
+			const touched = new Set();
+			for (const row of q.rows || []) {
+				const label = poolOf(String(row.team_id));
+				if (label) touched.add(label);
+			}
+			return touched.size === 1 ? [...touched][0] : null;
+		};
+		const plays = new Map(); // team id -> Set(pool labels it plays in)
+		for (const q of tagged) {
+			const label = targetOf(q);
+			if (!label) continue;
+			for (const row of q.rows || []) {
+				const id = String(row.team_id);
+				if (!plays.has(id)) plays.set(id, new Set());
+				plays.get(id).add(label);
+			}
+		}
+		for (const [id, labels] of plays) {
+			const drawn = poolOf(id);
+			if ((drawn && labels.has(drawn)) || labels.size !== 1) continue;
+			const [label] = labels;
+			if (drawn) pools.get(drawn).delete(id);
+			pools.get(label).add(id);
+		}
+	}
+
 	const groups = new Map();
 	const groupFor = (label, fromName, source) => {
 		if (!groups.has(label)) {
@@ -209,6 +251,14 @@ export const buildGroupStandings = (data, config = DEFAULT_CONFIG) => {
 			g.questions.push(q);
 			for (const row of q.rows || []) g.teamIds.add(String(row.team_id));
 		}
+	}
+
+	// A drawn team on none of its pool's question rosters was taken out by hand.
+	for (const g of groups.values()) {
+		if (!g.fromDraw || !g.questions.length) continue;
+		const onRoster = new Set();
+		for (const q of g.questions) for (const row of q.rows || []) onRoster.add(String(row.team_id));
+		g.teamIds = new Set([...g.teamIds].filter((id) => onRoster.has(id)));
 	}
 
 	// "fixed" hands every group the same ladder, sized by the largest group of

@@ -271,3 +271,37 @@ console.log("group-standings: all assertions passed");
 	console.log("group-standings shared ungrouped match: ok");
 }
 
+
+// Hand edits after the draw: rosters win. Pool B's match has T5 (never drawn)
+// added and T4 (drawn in B) removed; T6 was drawn in A but plays B's match.
+{
+	const { buildGroupStandings: build } = await import("./group-standings.js");
+	const row = (id, position, competed = true) => ({ team_id: id, position, competed });
+	const data = {
+		teams: [1, 2, 3, 4, 5, 6].map((id) => ({ team_id: id, team_name: `T${id}` })),
+		pools: [
+			{ pool: "A", team_ids: [1, 3, 6] },
+			{ pool: "B", team_ids: [2, 4] },
+		],
+		matches: [
+			// Ungrouped questions, one match per pool (named after the pool).
+			{ question_id: "a1", question_name: "1", question_order: 1, match_id: 1, match_name: "Bảng A",
+				rows: [row(1, 1), row(3, 2)] },
+			{ question_id: "b1", question_name: "1", question_order: 1, match_id: 2, match_name: "Bảng B",
+				rows: [row(5, 1), row(2, 2), row(6, 3, false)] },
+			// Pool-named question for B (source "pool").
+			{ question_id: "b2", question_name: "2", question_order: 2, match_id: 2, match_name: "Bảng B", match_pool: "B",
+				rows: [row(2, 1), row(5, 2), row(6, 3)] },
+		],
+	};
+	const res = build(data, { coefs: [1, 1], scale: "group", dnp: "zero" });
+	const g = Object.fromEntries(res.groups.map((x) => [x.group, x]));
+	assert.deepEqual(Object.keys(g).sort(), ["A", "B"]); // no "Bảng B" table for T5
+	assert.deepEqual(g.A.teams.map((t) => t.team_name).sort(), ["T1", "T3"]); // T6 moved out
+	assert.deepEqual(g.B.teams.map((t) => t.team_name).sort(), ["T2", "T5", "T6"]); // T4 gone, T5/T6 in
+	assert.equal(g.B.scaleTop, 3);
+	const t5 = g.B.teams.find((t) => t.team_name === "T5");
+	assert.equal(t5.cells.b1.position, 1);
+	assert.equal(t5.cells.b2.position, 2);
+	console.log("group-standings hand-edited rosters: ok");
+}
