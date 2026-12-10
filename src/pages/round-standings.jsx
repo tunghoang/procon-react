@@ -8,6 +8,10 @@ import PauseIcon from "@mui/icons-material/Pause";
 import PlayIcon from "@mui/icons-material/PlayArrow";
 import CasinoIcon from "@mui/icons-material/Casino";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import FullscreenIcon from "@mui/icons-material/Fullscreen";
+import FullscreenExitIcon from "@mui/icons-material/FullscreenExit";
+import ZoomInIcon from "@mui/icons-material/ZoomIn";
+import ZoomOutIcon from "@mui/icons-material/ZoomOut";
 import { api } from "../api/commons";
 import { useFetchData } from "../api";
 import { SERVICE_API } from "../config/env";
@@ -58,6 +62,18 @@ const CFG_KEY = STANDINGS_CFG_KEY;
 const loadConfig = loadStandingsConfig;
 
 const fmt = (n) => (Math.round(n * 100) / 100).toString();
+
+// Full-screen ("trình chiếu") view: only the score tables, scaled by a
+// remembered zoom so a projector can read them from the back of the room.
+const ZOOM_KEY = "hexudon.standings.zoom";
+const ZOOM_MIN = 0.5;
+const ZOOM_MAX = 3;
+const ZOOM_STEP = 0.1;
+const clampZoom = (z) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * 10) / 10));
+const loadZoom = () => {
+	const z = Number(localStorage.getItem(ZOOM_KEY));
+	return Number.isFinite(z) && z > 0 ? clampZoom(z) : 1;
+};
 
 /**
  * Round picker shown when the page is opened without a round (the sidebar link
@@ -153,6 +169,9 @@ const RoundStandings = () => {
 	const [autoRefresh, setAutoRefresh] = useState(true);
 	const [lastUpdated, setLastUpdated] = useState(null);
 	const [config, setConfig] = useState(loadConfig);
+	// Full-screen view (no navbar/sidebar/settings, just the tables) and its zoom.
+	const [present, setPresent] = useState(false);
+	const [zoom, setZoom] = useState(loadZoom);
 	// Guards the poll: one summary costs the backend a sequential /game/result
 	// per question in the round (20+ during a real event, 10 s timeout each), so
 	// a slow response must never let ticks pile up on top of each other.
@@ -165,6 +184,48 @@ const RoundStandings = () => {
 			/* private mode etc. -- the knobs just do not persist */
 		}
 	}, [config]);
+
+	useEffect(() => {
+		try {
+			localStorage.setItem(ZOOM_KEY, String(zoom));
+		} catch {
+			/* not remembered */
+		}
+	}, [zoom]);
+
+	const enterPresent = () => {
+		setPresent(true);
+		// Browser full screen too (hides the tabs/address bar); refused or
+		// unsupported is fine -- the overlay alone still hides the app chrome.
+		document.documentElement.requestFullscreen?.().catch(() => {});
+	};
+	const exitPresent = () => {
+		setPresent(false);
+		if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+	};
+
+	// Keys while presenting: Esc leaves, + / - / 0 change the text size. Leaving
+	// the browser's full screen (Esc there never reaches the page) leaves too.
+	useEffect(() => {
+		if (!present) return undefined;
+		const onKey = (e) => {
+			if (e.target?.closest?.("input, textarea, [contenteditable]")) return;
+			if (e.key === "Escape") exitPresent();
+			else if (e.key === "+" || e.key === "=") setZoom((z) => clampZoom(z + ZOOM_STEP));
+			else if (e.key === "-" || e.key === "_") setZoom((z) => clampZoom(z - ZOOM_STEP));
+			else if (e.key === "0") setZoom(1);
+		};
+		const onFs = () => {
+			if (!document.fullscreenElement) setPresent(false);
+		};
+		window.addEventListener("keydown", onKey);
+		document.addEventListener("fullscreenchange", onFs);
+		return () => {
+			window.removeEventListener("keydown", onKey);
+			document.removeEventListener("fullscreenchange", onFs);
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [present]);
 
 	/** @param background true for a poll tick -- keeps the table on screen. */
 	const fetchSummary = async ({ background = false } = {}) => {
@@ -632,11 +693,87 @@ const RoundStandings = () => {
 		</mui.TableContainer>
 	);
 
+	const tables = coefMode
+		? (!!teams.length || grouped.drawn) && groupTables
+		: !!teams.length && positionsTable;
+
+	if (present) {
+		const ctrl = (title, icon, onClick, disabled) => (
+			<mui.Tooltip title={title}>
+				<span>
+					<mui.IconButton size="small" onClick={onClick} disabled={disabled}>
+						{icon}
+					</mui.IconButton>
+				</span>
+			</mui.Tooltip>
+		);
+		return (
+			<mui.Portal>
+				<mui.Box
+					sx={{
+						position: "fixed",
+						inset: 0,
+						zIndex: (theme) => theme.zIndex.modal - 1,
+						bgcolor: "background.default",
+						overflow: "auto",
+					}}>
+					{/* Faint until hovered, so it does not distract on the projector. */}
+					<mui.Paper
+						elevation={3}
+						sx={{
+							position: "fixed",
+							top: 8,
+							right: 8,
+							zIndex: 1,
+							display: "flex",
+							alignItems: "center",
+							gap: 0.5,
+							px: 1,
+							py: 0.25,
+							opacity: 0.25,
+							transition: "opacity .2s",
+							"&:hover, &:focus-within": { opacity: 1 },
+						}}>
+						{ctrl(tr({ id: "standings.zoomOut" }), <ZoomOutIcon fontSize="small" />, () => setZoom((z) => clampZoom(z - ZOOM_STEP)), zoom <= ZOOM_MIN)}
+						<mui.Slider
+							size="small"
+							value={zoom}
+							min={ZOOM_MIN}
+							max={ZOOM_MAX}
+							step={ZOOM_STEP}
+							onChange={(e, v) => setZoom(clampZoom(v))}
+							aria-label={tr({ id: "standings.fontSize" })}
+							sx={{ width: 120, mx: 1 }}
+						/>
+						{ctrl(tr({ id: "standings.zoomIn" }), <ZoomInIcon fontSize="small" />, () => setZoom((z) => clampZoom(z + ZOOM_STEP)), zoom >= ZOOM_MAX)}
+						<mui.Tooltip title={tr({ id: "standings.zoomReset" })}>
+							<mui.Button size="small" color="inherit" onClick={() => setZoom(1)} sx={{ minWidth: 52 }}>
+								{Math.round(zoom * 100)}%
+							</mui.Button>
+						</mui.Tooltip>
+						{ctrl(tr({ id: "standings.presentExit" }), <FullscreenExitIcon fontSize="small" />, exitPresent)}
+					</mui.Paper>
+					<mui.Box sx={{ zoom, p: 2 }}>
+						{tables || (
+							<mui.Alert severity="warning">{tr({ id: "standings.empty" })}</mui.Alert>
+						)}
+					</mui.Box>
+				</mui.Box>
+			</mui.Portal>
+		);
+	}
+
 	return (
 		<>
 			<PageToolbar
 				title={tr({ id: "standings.title" })}
 				customBtns={[
+					{
+						label: tr({ id: "standings.present" }),
+						icon: <FullscreenIcon />,
+						fn: enterPresent,
+						color: "inherit",
+					},
 					...(isSuperAdmin(me)
 						? [
 								{
@@ -691,9 +828,7 @@ const RoundStandings = () => {
 					)}
 
 					{/* A drawn round shows its pools before anything is scored. */}
-					{coefMode
-						? (!!teams.length || grouped.drawn) && groupTables
-						: !!teams.length && positionsTable}
+					{tables}
 
 					{/* Matches the engine could not score (practice questions, games
 					    never initialised) are deliberately NOT shown here -- they stay
